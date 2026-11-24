@@ -326,11 +326,11 @@ export async function createConfirmedDataset(input: ConfirmedDatasetInput) {
   });
 }
 
-export async function getActiveDataset(ownerOpenId: string) {
+export async function getActiveDataset(ownerOpenId?: string) {
   const db = await getDb();
   if (!db) {
     const confirmed = localStore.datasets
-      .filter(d => d.ownerOpenId === ownerOpenId && d.status === "confirmed")
+      .filter(d => (ownerOpenId ? d.ownerOpenId === ownerOpenId : true) && d.status === "confirmed")
       .sort((a, b) => new Date(b.activeAt || 0).getTime() - new Date(a.activeAt || 0).getTime());
     if (!confirmed.length) return undefined;
     const d = confirmed[0];
@@ -341,7 +341,10 @@ export async function getActiveDataset(ownerOpenId: string) {
       updatedAt: new Date(d.updatedAt),
     };
   }
-  const result = await db.select().from(datasets).where(and(eq(datasets.ownerOpenId, ownerOpenId), eq(datasets.status, "confirmed"))).orderBy(desc(datasets.activeAt)).limit(1);
+  const condition = ownerOpenId
+    ? and(eq(datasets.ownerOpenId, ownerOpenId), eq(datasets.status, "confirmed"))
+    : eq(datasets.status, "confirmed");
+  const result = await db.select().from(datasets).where(condition).orderBy(desc(datasets.activeAt)).limit(1);
   return result[0];
 }
 
@@ -367,6 +370,45 @@ export async function activateDataset(ownerOpenId: string, datasetId: number): P
     await tx.update(datasets).set({ status: "archived", activeAt: null }).where(and(eq(datasets.ownerOpenId, ownerOpenId), eq(datasets.status, "confirmed")));
     await tx.update(datasets).set({ status: "confirmed", activeAt: now }).where(and(eq(datasets.ownerOpenId, ownerOpenId), eq(datasets.id, datasetId)));
   });
+}
+
+export async function removeActiveDataset(ownerOpenId?: string): Promise<boolean> {
+  const activeDataset = await getActiveDataset(ownerOpenId);
+  if (!activeDataset) return false;
+
+  const db = await getDb();
+  if (!db) {
+    localStore.datasets.forEach(d => {
+      if ((!ownerOpenId || d.ownerOpenId === ownerOpenId) && d.status === "confirmed") {
+        d.status = "archived";
+        d.activeAt = null;
+      }
+    });
+    if (localStore.actions?.[activeDataset.id]) {
+      delete localStore.actions[activeDataset.id];
+    }
+    if (localStore.alerts?.[activeDataset.id]) {
+      delete localStore.alerts[activeDataset.id];
+    }
+    if (localStore.models?.[activeDataset.id]) {
+      delete localStore.models[activeDataset.id];
+    }
+    if (localStore.modelPredictions?.[activeDataset.id]) {
+      delete localStore.modelPredictions[activeDataset.id];
+    }
+    saveLocalStore();
+    return true;
+  }
+
+  await db.transaction(async tx => {
+    const condition = ownerOpenId
+      ? and(eq(datasets.ownerOpenId, ownerOpenId), eq(datasets.status, "confirmed"))
+      : eq(datasets.status, "confirmed");
+    await tx.update(datasets)
+      .set({ status: "archived", activeAt: null })
+      .where(condition);
+  });
+  return true;
 }
 
 export async function listActiveDatasetCustomers(ownerOpenId: string, limit = 100) {

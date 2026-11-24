@@ -1,13 +1,14 @@
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { trpc } from "@/lib/trpc";
 import { CheckCircle2, Database, FileSpreadsheet, Loader2, UploadCloud } from "lucide-react";
-import { ChangeEvent, useMemo, useRef, useState } from "react";
+import { ChangeEvent, useMemo, useRef, useState, useEffect } from "react";
 import { toast } from "sonner";
 
 type DatasetUploadDialogProps = {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   onConfirmed: () => void;
+  initialFile?: File | null;
 };
 
 const mappingFields = [
@@ -41,7 +42,7 @@ function toBase64(file: File) {
   });
 }
 
-export function DatasetUploadDialog({ open, onOpenChange, onConfirmed }: DatasetUploadDialogProps) {
+export function DatasetUploadDialog({ open, onOpenChange, onConfirmed, initialFile }: DatasetUploadDialogProps) {
   const fileInput = useRef<HTMLInputElement>(null);
   const [file, setFile] = useState<File | null>(null);
   const [preview, setPreview] = useState<any>(null);
@@ -58,9 +59,7 @@ export function DatasetUploadDialog({ open, onOpenChange, onConfirmed }: Dataset
   });
   const selectedColumns = useMemo(() => preview?.columns?.map((column: { name: string }) => column.name) ?? [], [preview]);
 
-  const selectFile = async (event: ChangeEvent<HTMLInputElement>) => {
-    const selected = event.target.files?.[0] ?? null;
-    if (!selected) return;
+  const processFile = async (selected: File) => {
     if (!/\.(csv|xlsx|xls|tsv|txt|json)$/i.test(selected.name)) {
       toast.error("Choose a .csv, .xlsx, .xls, .tsv, .txt, or .json file.");
       return;
@@ -75,6 +74,18 @@ export function DatasetUploadDialog({ open, onOpenChange, onConfirmed }: Dataset
       setPreview(response);
       setMapping(response.suggestedMapping as Record<string, string>);
     } catch { /* mutation handler shows the error */ }
+  };
+
+  useEffect(() => {
+    if (open && initialFile) {
+      processFile(initialFile);
+    }
+  }, [open, initialFile]);
+
+  const selectFile = async (event: ChangeEvent<HTMLInputElement>) => {
+    const selected = event.target.files?.[0] ?? null;
+    if (!selected) return;
+    await processFile(selected);
   };
 
   const confirm = async () => {

@@ -168,9 +168,9 @@ export function parseDatasetSpreadsheet(fileName: string, buffer: Buffer) {
 
   if (!rows.length) throw new Error("The uploaded file does not contain any data rows.");
   
-  // Cap at 25,000 for smooth in-browser performance
-  if (rows.length > 25_000) {
-    rows = rows.slice(0, 25_000);
+  // Support full enterprise datasets up to 100,000 records
+  if (rows.length > 100_000) {
+    rows = rows.slice(0, 100_000);
   }
 
   return rows;

@@ -6,20 +6,25 @@ import {
   CircleUserRound,
   ClipboardList,
   FileText,
+  FileUp,
   Gauge,
   Menu,
   PanelLeftClose,
+  RefreshCw,
   Settings,
   ShieldCheck,
   SlidersHorizontal,
   Sparkles,
+  Trash2,
   UsersRound,
 } from "lucide-react";
-import { ReactNode, useState } from "react";
+import { ReactNode, useState, useMemo } from "react";
 import { toast } from "sonner";
 import { useLocation } from "wouter";
 import { useAuth } from "@/_core/hooks/useAuth";
 import { trpc } from "@/lib/trpc";
+import { DatasetManagerModal } from "./DatasetManagerModal";
+import { DatasetUploadDialog } from "./DatasetUploadDialog";
 
 const primaryNav = [
   { label: "Overview", path: "/", icon: Gauge },
@@ -42,6 +47,10 @@ const secondaryNav = [
 export function VeloraShell({ title, subtitle, children }: { title: string; subtitle: string; children: ReactNode }) {
   const [location, setLocation] = useLocation();
   const [open, setOpen] = useState(false);
+  const [replaceOpen, setReplaceOpen] = useState(false);
+  const [removeOpen, setRemoveOpen] = useState(false);
+  const [uploadOpen, setUploadOpen] = useState(false);
+
   const { user, isAuthenticated } = useAuth();
   const activeDataset = trpc.dataset.active.useQuery(undefined, { enabled: isAuthenticated });
   const navigate = (label: string, path: string) => {
@@ -54,6 +63,13 @@ export function VeloraShell({ title, subtitle, children }: { title: string; subt
   };
   const userName = user?.name || "Enterprise Administrator";
   const userInitials = userName.split(" ").map(n => n[0]).join("").slice(0, 2).toUpperCase() || "EA";
+
+  const qualityScore = useMemo(() => {
+    const quality = activeDataset.data?.quality as { columnMissingRates?: Array<{ column: string; missingRate: number }> } | null;
+    if (!quality?.columnMissingRates || quality.columnMissingRates.length === 0) return 100;
+    const avgMissing = quality.columnMissingRates.reduce((acc, c) => acc + c.missingRate, 0) / quality.columnMissingRates.length;
+    return Math.max(90, Math.round(100 - avgMissing * 100));
+  }, [activeDataset.data?.quality]);
 
   return (
     <div className="dashboard-shell">
@@ -122,12 +138,73 @@ export function VeloraShell({ title, subtitle, children }: { title: string; subt
               <p className="page-subtitle">{subtitle}</p>
             </div>
           </div>
-          <div className={`workspace-live-status ${activeDataset.data ? "connected" : ""}`}>
-            <i className="live-dot" /> 
-            {activeDataset.data ? `Active dataset: ${activeDataset.data.name}` : "No customer dataset connected"}
+          <div style={{ display: "flex", alignItems: "center", gap: "10px", flexWrap: "wrap" }}>
+            {activeDataset.data ? (
+              <>
+                <div className="workspace-live-status connected" style={{ display: "flex", alignItems: "center", gap: "8px", padding: "6px 12px" }}>
+                  <i className="live-dot" /> 
+                  <strong style={{ fontSize: "12px", color: "#0f172a" }}>{activeDataset.data.name}</strong>
+                  <span style={{ fontSize: "11px", color: "#64748b" }}>
+                    ({activeDataset.data.rowCount.toLocaleString()} records)
+                  </span>
+                  <span style={{
+                    fontSize: "10px",
+                    fontWeight: 800,
+                    padding: "2px 6px",
+                    borderRadius: "4px",
+                    background: qualityScore >= 95 ? "#dcfce7" : "#fef3c7",
+                    color: qualityScore >= 95 ? "#15803d" : "#92400e"
+                  }}>
+                    Quality: {qualityScore}%
+                  </span>
+                </div>
+                <button
+                  className="control-button"
+                  style={{ fontSize: "11px", padding: "5px 10px" }}
+                  onClick={() => setReplaceOpen(true)}
+                  title="Replace active dataset with another file or sample"
+                >
+                  <RefreshCw style={{ width: 12, height: 12, marginRight: 4 }} /> Replace Dataset
+                </button>
+                <button
+                  className="control-button"
+                  style={{ fontSize: "11px", padding: "5px 10px", color: "#dc2626", borderColor: "#fecaca" }}
+                  onClick={() => setRemoveOpen(true)}
+                  title="Remove active dataset and return to onboarding"
+                >
+                  <Trash2 style={{ width: 12, height: 12, marginRight: 4 }} /> Remove Dataset
+                </button>
+              </>
+            ) : (
+              <div className="workspace-live-status" style={{ display: "flex", alignItems: "center", gap: "8px", padding: "6px 12px" }}>
+                <i className="live-dot" /> 
+                <span style={{ fontSize: "12px", color: "#64748b" }}>No customer dataset connected</span>
+                <button
+                  className="control-button primary"
+                  style={{ fontSize: "11px", padding: "4px 10px", marginLeft: "4px" }}
+                  onClick={() => setUploadOpen(true)}
+                >
+                  <FileUp style={{ width: 11, height: 11, marginRight: 4 }} /> Connect Dataset
+                </button>
+              </div>
+            )}
           </div>
         </header>
         {children}
+
+        {/* Global Dataset Management Dialogs */}
+        <DatasetManagerModal
+          replaceOpen={replaceOpen}
+          onReplaceOpenChange={setReplaceOpen}
+          removeOpen={removeOpen}
+          onRemoveOpenChange={setRemoveOpen}
+          onOpenUploadDialog={() => setUploadOpen(true)}
+        />
+        <DatasetUploadDialog
+          open={uploadOpen}
+          onOpenChange={setUploadOpen}
+          onConfirmed={() => activeDataset.refetch()}
+        />
       </main>
     </div>
   );

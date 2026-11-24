@@ -1,4 +1,5 @@
 import { DatasetUploadDialog } from "@/components/DatasetUploadDialog";
+import { DatasetManagerModal } from "@/components/DatasetManagerModal";
 import { VeloraShell } from "@/components/VeloraShell";
 import { useAuth } from "@/_core/hooks/useAuth";
 import { trpc } from "@/lib/trpc";
@@ -16,6 +17,8 @@ import {
   Clock,
   X,
   FileText,
+  Trash2,
+  RefreshCw,
 } from "lucide-react";
 import { useState, useMemo } from "react";
 
@@ -87,6 +90,8 @@ const CAPABILITY_DEFINITIONS: Record<string, {
 export default function DatasetSetup() {
   const { isAuthenticated } = useAuth();
   const [uploadOpen, setUploadOpen] = useState(false);
+  const [replaceModalOpen, setReplaceModalOpen] = useState(false);
+  const [removeConfirmOpen, setRemoveConfirmOpen] = useState(false);
   const [schemaOpen, setSchemaOpen] = useState(false);
   const [qualityOpen, setQualityOpen] = useState(false);
   const [schemaSearch, setSchemaSearch] = useState("");
@@ -167,10 +172,20 @@ export default function DatasetSetup() {
                 </button>
               </>
             )}
-            <button className="control-button primary" onClick={() => setUploadOpen(true)}>
+            <button className="control-button primary" onClick={() => (data ? setReplaceModalOpen(true) : setUploadOpen(true))}>
               <FileUp style={{ width: 14, height: 14 }} />
               {data ? "Replace Dataset" : "Upload Dataset"}
             </button>
+            {data && (
+              <button
+                className="control-button"
+                style={{ color: "#dc2626", borderColor: "#fecaca" }}
+                onClick={() => setRemoveConfirmOpen(true)}
+              >
+                <Trash2 style={{ width: 14, height: 14 }} />
+                Remove Dataset
+              </button>
+            )}
           </div>
         </div>
 
@@ -725,6 +740,13 @@ export default function DatasetSetup() {
           active.refetch();
           analyticsQuery.refetch();
         }}
+      />
+      <DatasetManagerModal
+        replaceOpen={replaceModalOpen}
+        onReplaceOpenChange={setReplaceModalOpen}
+        removeOpen={removeConfirmOpen}
+        onRemoveOpenChange={setRemoveConfirmOpen}
+        onOpenUploadDialog={() => setUploadOpen(true)}
       />
     </VeloraShell>
   );

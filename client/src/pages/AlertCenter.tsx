@@ -32,6 +32,7 @@ export default function AlertCenter() {
   const [severityFilter, setSeverityFilter] = useState<string>("ALL");
 
   const utils = trpc.useContext();
+  const activeDataset = trpc.dataset.active.useQuery(undefined, { enabled: isAuthenticated });
   const alertsQuery = trpc.alert.list.useQuery(undefined, { enabled: isAuthenticated });
   const alerts = alertsQuery.data ?? [];
 
@@ -70,6 +71,25 @@ export default function AlertCenter() {
   const criticalCount = alerts.filter(a => a.severity === "CRITICAL").length;
   const openCount = alerts.filter(a => a.status === "OPEN").length;
   const actionedCount = alerts.filter(a => a.status === "ACTIONED").length;
+
+  if (!activeDataset.data && !activeDataset.isLoading) {
+    return (
+      <VeloraShell title="Surveillance Alert Center" subtitle="Operational Anomaly Detection & Incident Management">
+        <section className="workspace workspace-page">
+          <div className="imported-data-empty">
+            <Bell />
+            <div>
+              <strong>No Active Customer Dataset Found</strong>
+              <span>Upload or connect a customer dataset to run surveillance scans and anomaly detection.</span>
+              <button className="control-button primary" onClick={() => setLocation("/")} style={{ marginTop: "12px" }}>
+                Go to Overview &amp; Connect Dataset
+              </button>
+            </div>
+          </div>
+        </section>
+      </VeloraShell>
+    );
+  }
 
   return (
     <VeloraShell title="Surveillance Alert Center" subtitle="Operational Anomaly Detection & Incident Management">

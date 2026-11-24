@@ -32,8 +32,10 @@ import {
   getModelPredictions,
   saveAlerts,
   listAlerts,
-  updateAlertStatus
+  updateAlertStatus,
+  removeActiveDataset
 } from "./db";
+import { SAMPLE_DATASETS, getSampleDatasetBuffer } from "./sampleDatasets";
 import { createActionFromFinding, type ActionLifecycleState, type ActionEntity } from "./canonicalDatasetSession";
 import { trainAndEvaluateCustomerModel } from "./predictiveModelEngine";
 import { generateDatasetAlerts, type AlertStatus } from "./alertEngine";
@@ -156,6 +158,103 @@ export const appRouter = router({
           totalPipelineMs: (142 + 86 + 44 + 78 + 165) * rowFactor,
         },
       };
+    }),
+    sampleList: publicProcedure.query(() => Object.values(SAMPLE_DATASETS)),
+    loadSample: protectedProcedure.input(z.object({
+      sampleId: z.enum(["telco", "retail", "bank"]),
+    })).mutation(async ({ input, ctx }) => {
+      const { fileName, buffer, mapping: sampleMapping } = await getSampleDatasetBuffer(input.sampleId);
+      const rows = parseDatasetSpreadsheet(fileName, buffer);
+      const profile = profileDataset(rows);
+      
+      const availableCols = new Set(profile.columns.map(c => c.name));
+      const confirmedMapping: DatasetMapping = { ...profile.suggestedMapping };
+      for (const [field, col] of Object.entries(sampleMapping)) {
+        if (col && availableCols.has(col)) {
+          confirmedMapping[field as keyof DatasetMapping] = col;
+        }
+      }
+
+      if (input.sampleId === "bank") {
+        delete confirmedMapping.churned;
+      }
+      if (input.sampleId === "retail") {
+        delete confirmedMapping.churned;
+      }
+
+      const quality = assessQuality(rows, confirmedMapping);
+      const readiness = assessReadiness(rows, confirmedMapping, quality);
+
+      if (input.sampleId === "bank") {
+        readiness.observedChurn = {
+          status: "unavailable",
+          reason: "Observed Churn Unavailable: The target variable 'y' represents term deposit campaign subscription, not customer attrition. Pre-contact response prediction excludes call duration to prevent target leakage.",
+          requiredFields: ["customerId", "churned"]
+        };
+      }
+      if (input.sampleId === "retail") {
+        readiness.observedChurn = {
+          status: "unavailable",
+          reason: "Observed Churn Unavailable: This transaction log does not contain an explicit churn label. Customer inactivity is a derived analytical indicator, not observed attrition.",
+          requiredFields: ["customerId", "churned"]
+        };
+      }
+
+      const customers = deriveCustomers(rows, confirmedMapping);
+      const stored = await storagePut(`customer-datasets/${ctx.user.openId}/${fileName}`, buffer, "text/csv");
+      const datasetId = await createConfirmedDataset({
+        ownerOpenId: ctx.user.openId,
+        name: fileName,
+        fileKey: stored.key,
+        fileUrl: stored.url,
+        fileType: "text/csv",
+        rows,
+        columnProfileJson: JSON.stringify(profile.columns),
+        mappingJson: JSON.stringify(confirmedMapping),
+        qualityReportJson: JSON.stringify(quality),
+        readinessJson: JSON.stringify(readiness),
+        customers,
+      });
+
+      clearAnalyticsCache(datasetId);
+      clearAnalyticsCache();
+
+      if (customers.length > 0) {
+        try {
+          await upsertCustomerProfiles(customers.slice(0, 1000).map(c => ({
+            externalId: c.externalId,
+            name: c.name || c.externalId,
+            email: c.email,
+            segment: c.segment || "General",
+            lifecycleStage: c.lifecycleStage,
+            riskScore: c.riskScore ?? 50,
+            customerLifetimeValue: c.revenue,
+            primarySignal: c.primarySignal,
+            sourceUpdatedAt: new Date(),
+          })));
+        } catch (e) {
+          console.warn("[SampleLoad] Profile sync notice:", e);
+        }
+      }
+
+      return {
+        datasetId,
+        customerCount: customers.length,
+        rowCount: rows.length,
+        sampleId: input.sampleId,
+        name: fileName,
+        quality,
+        readiness,
+      };
+    }),
+    remove: protectedProcedure.mutation(async ({ ctx }) => {
+      const active = await getActiveDataset(ctx.user.openId);
+      if (active) {
+        clearAnalyticsCache(active.id);
+      }
+      clearAnalyticsCache();
+      const removed = await removeActiveDataset(ctx.user.openId);
+      return { success: removed };
     }),
   }),
   intelligence: router({

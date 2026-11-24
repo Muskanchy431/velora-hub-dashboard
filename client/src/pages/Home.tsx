@@ -1,6 +1,7 @@
 import { DatasetUploadDialog } from "@/components/DatasetUploadDialog";
 import { EvidenceDrawer, EvidenceDrawerData } from "@/components/EvidenceDrawer";
 import { DecisionBriefModal } from "@/components/DecisionBriefModal";
+import { FirstTimeOnboarding } from "@/components/FirstTimeOnboarding";
 import { VeloraShell } from "@/components/VeloraShell";
 import { useAuth } from "@/_core/hooks/useAuth";
 import { trpc } from "@/lib/trpc";
@@ -107,32 +108,19 @@ function MetricCard({
   );
 }
 
-function DatasetOnboarding({ onUpload }: { onUpload: () => void }) {
-  return (
-    <section className="dataset-onboarding">
-      <div className="onboarding-orbit"><Database /></div>
-      <span className="eyebrow">CUSTOMER INTELLIGENCE PLATFORM</span>
-      <h2>Connect customer dataset to generate decision intelligence</h2>
-      <p>Velora profiles your columns, checks data validity, and activates only mathematically defensible customer intelligence without synthetic models or hallucinations.</p>
-      <button className="control-button primary onboarding-action" onClick={onUpload}>
-        <FileUp />Upload Dataset
-      </button>
-      <div className="onboarding-steps">
-        <span><b>1</b> Upload CSV / XLSX</span>
-        <span><b>2</b> Confirm semantic fields</span>
-        <span><b>3</b> Review 30-second decision brief</span>
-      </div>
-    </section>
-  );
-}
-
 export default function Home() {
   const { isAuthenticated } = useAuth();
   const [, setLocation] = useLocation();
   const [uploadOpen, setUploadOpen] = useState(false);
+  const [uploadFile, setUploadFile] = useState<File | null>(null);
   const [briefOpen, setBriefOpen] = useState(false);
   const [evidenceData, setEvidenceData] = useState<EvidenceDrawerData | null>(null);
   const [expandedDetails, setExpandedDetails] = useState<Record<string, boolean>>({});
+
+  const handleOpenUpload = (file?: File) => {
+    setUploadFile(file ?? null);
+    setUploadOpen(true);
+  };
 
   const toggleDetails = (id: string) => {
     setExpandedDetails(prev => ({ ...prev, [id]: !prev[id] }));
@@ -205,7 +193,7 @@ export default function Home() {
     <VeloraShell title="Overview" subtitle="Customer Intelligence & Executive Decision Support">
       <section className="workspace" aria-label="Executive decision platform">
         {!active && !analyticsQuery.isLoading ? (
-          <DatasetOnboarding onUpload={() => setUploadOpen(true)} />
+          <FirstTimeOnboarding onOpenUploadDialog={handleOpenUpload} />
         ) : (
           <>
             {/* Executive Signal Banner */}
@@ -825,8 +813,12 @@ export default function Home() {
 
         <DatasetUploadDialog 
           open={uploadOpen} 
-          onOpenChange={setUploadOpen} 
+          onOpenChange={(open) => {
+            setUploadOpen(open);
+            if (!open) setUploadFile(null);
+          }} 
           onConfirmed={() => analyticsQuery.refetch()} 
+          initialFile={uploadFile}
         />
         <DecisionBriefModal 
           open={briefOpen}
