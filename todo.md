@@ -1,0 +1,85 @@
+# Velora Hub Extension Tasks
+
+- [x] Upgrade the project to support secure backend routes, authenticated users, database access, and live data integrations.
+- [x] Define live-data contracts for customer profiles, segment performance, journey events, prediction scores, alerts, and report exports.
+- [x] Build a dedicated Customers workspace with search, filter controls, customer table, and customer detail entry points.
+- [x] Build a dedicated Segments workspace with segment metrics, cohort retention, distribution, and trend insights.
+- [x] Build a dedicated Journeys workspace with lifecycle-funnel analysis, friction insights, and journey-path visualization.
+- [x] Build a dedicated Predictions workspace with churn probability distribution, calibration trends, driver analysis, and customer drill-downs.
+- [x] Add a reusable drill-down modal system for risk scores, alerts, and recommendation actions.
+- [x] Replace demo navigation acknowledgement with working page navigation.
+- [x] Use secure CSV/XLSX customer imports as the selected live-data source for this release; external customer-data and reporting APIs are deferred until a provider is selected.
+- [x] Add a secure CSV/XLSX upload interface with clear data-column guidance.
+- [x] Validate uploaded customer rows, report malformed records, and prevent partial imports.
+- [x] Persist validated customer profiles through a protected import procedure and refresh customer intelligence views.
+- [x] Add unit coverage for accepted and rejected customer-import rows.
+- [x] Verify desktop and mobile experiences, validate type checks, save a checkpoint, and deliver the extended website.
+- [x] Fix the missing React list keys in the Segments cohort-retention grid and verify the warning is resolved.
+- [x] Add protected aggregate analytics for imported customer profiles, including segment groups, lifecycle stages, risk bands, and predictive-driver signals.
+- [x] Bind Segments metrics and tables to imported profile aggregates with an honest empty state.
+- [x] Bind Journeys funnel metrics to imported lifecycle-stage aggregates with an honest empty state.
+- [x] Bind Predictions risk distribution, probability bands, and drivers to imported profile aggregates with an honest empty state.
+- [x] Add unit coverage and visual verification for imported-data analytics views.
+- [x] Remove preview metric values from authenticated Segments, Journeys, and Predictions empty states.
+- [x] Review the attached dashboard content, apply its supported changes, and verify the updated experience.
+- [x] Add persistent active-dataset metadata, mapping, readiness, and profiling records without storing raw file bytes in the database.
+- [x] Build a visible multi-step Upload Dataset flow with preview, semantic mapping suggestions, data-quality report, readiness report, and user confirmation.
+- [x] Add user-correctable customer identifier, date, revenue, lifecycle, churn, signal, and region mappings.
+- [x] Replace production preview values in Overview and Customers with outputs calculated only from the active dataset.
+- [x] Build a central calculation service with transparent formulas, source columns, filters, and readiness constraints.
+- [x] Calculate real customer profiles, segment outputs, and conditional journey analysis from mapped source fields.
+- [x] Render predictions, alerts, recommendations, and risk results only where a mapped dataset provides valid evidence; otherwise explain why unavailable.
+- [x] Replace false live-data messaging with accurate active-dataset and readiness states throughout navigation.
+- [x] Add structured calculation filter and readiness metadata to every displayed active-dataset metric.
+- [x] Calculate an actual dataset-driven journey funnel when Customer ID, Date, and Lifecycle Stage are mapped.
+- [x] Add tests for metric metadata, dataset changes, and the chronological journey-analysis path.
+- [x] Add tests for profile detection, mapping validation, readiness assessment, calculation outputs, and dataset changes.
+- [x] Verify that no reference/demo values or fabricated customers are shown in real-data mode.
+- [x] Add structured metadata for every displayed active-dataset metric and derived table value.
+- [x] Add tests for active-dataset replacement and resulting analytics/customer-directory changes.
+- [x] Add protected procedure coverage for invalid confirmed dataset mappings.
+- [x] Add structured metadata for customer-directory, segment-table, and journey-summary derived values.
+- [x] Add integration-style coverage that proves active-dataset replacement changes both analytics and customer-directory results.
+- [x] Add router-level active-dataset replacement coverage for analytics and customer-directory procedures.
+- [x] Validate the visible Overview upload entry point and real CSV/XLSX dataset activation flow end to end.
+- [x] Trace active-dataset propagation across Overview, Customers, Segments, Journeys, Predictions, Alerts, Reports, and AI Analyst behavior.
+- [x] Audit and remove any remaining real-mode hardcoded analytical values or unsupported synthetic outputs.
+- [x] Verify record replacement/removal changes active metrics and Customer 360 entities using the current data pipeline.
+- [x] Verify empty-state, prediction-evaluation, and AI-grounding constraints; remediate any failure without adding features.
+- [x] Make the existing Upload Dataset dropzone expose its CSV/XLSX file input to assistive and automated upload flows without redesigning the UI.
+- [x] Route the existing Analytics, Alerts, and Reports navigation entries to active-dataset-backed evidence or unavailable states for real-mode validation.
+- [x] Complete a browser-level real CSV/XLSX upload, profile, mapping, and confirm validation from the Overview dialog.
+- [x] Assert that active Customer 360 records change after dataset replacement in the real-mode validation harness.
+- [x] Remove unsupported AI Analyst claims from the active application and verify no exposed AI surface can generate ungrounded answers.
+- [x] Audit every routed UI entry for AI Analyst claims and add a focused guard confirming no active AI route is exposed without dataset grounding.
+
+- [x] Fix upload/profile response handling and preserve readable backend errors in the existing dialog.
+- [x] Correct IBM Telco semantic mapping for Monthly Charges, Total Charges, Contract, Tenure, and Churn without inventing date, risk, or lifecycle fields.
+- [x] Improve unavailable-state explanations with reason, required evidence, cause, and next action.
+- [x] Add calculated evidence summaries for Overview, Segments, Analytics, and Customer 360 without hardcoding dataset values.
+- [x] Keep Predictions, Alerts, Journeys, and Reports explicitly gated by actual evidence and configuration state.
+- [x] Add focused tests for the attached-specification fixes, run checks, and save a checkpoint.
+
+- [x] Update real-mode/browser validation mappings to use contract, tenure, monthlyCharges, and totalCharges without mapping tenure as activity.
+- [x] Add reusable unavailable-state detail for required evidence, blocker cause, and next enabling action.
+- [x] Add Overview What this means and Analytics Finding → Evidence → Business implication summaries from calculated results.
+- [x] Add richer segment statistics and full Customer 360 source evidence from the active dataset.
+- [x] Distinguish AVAILABLE, PARTIALLY AVAILABLE, UNAVAILABLE, NOT CONFIGURED, and NOT TRAINED across routed modules.
+- [x] Save a new remediation checkpoint after the final validation run.
+
+- [x] Update the browser upload harness to use the corrected IBM Telco mapping contract and rerun it successfully.
+- [x] Render the full mapped Customer 360 evidence set, including monthly charges, total charges, Internet Service, and Payment Method.
+- [x] Apply a consistent evidence-status model, including explicit PARTIALLY AVAILABLE handling, across routed modules.
+- [x] Save a fresh checkpoint after the final passing validation run.
+
+- [ ] Complete a browser-level rerun after the corrected mapping update and capture passing profile/confirm/grouping evidence.
+- [ ] Display readiness evidence-status labels, including PARTIALLY AVAILABLE, consistently in routed module UI.
+- [ ] Verify the final task list and save the remediation checkpoint after the passing browser validation.
+
+- [ ] Add a decision-first churn command center with observed churn, exposure, group comparison, and evidence summaries from the active dataset.
+- [ ] Add richer churn driver analysis from mapped source dimensions, including count, rate, and revenue context without causal overclaiming.
+- [ ] Add an actionable customer-risk queue based only on validated source risk evidence or clearly labeled observed churn evidence.
+- [ ] Improve Customer 360 drill-downs with a compact evidence timeline and source-field provenance.
+- [ ] Improve upload/setup guidance, dataset quality visibility, and empty/loading/error states without changing the core navigation.
+- [ ] Polish visual hierarchy, accessibility, responsive layout, and interaction feedback across the existing dashboard.
+- [ ] Add focused tests and run full validation, screenshots, build, and checkpoint before delivery.
