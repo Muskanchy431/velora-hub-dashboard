@@ -1,4 +1,5 @@
 import fs from "fs";
+import os from "os";
 import path from "path";
 import { ENV } from "./_core/env";
 
@@ -33,8 +34,11 @@ export async function storagePut(
   const key = appendHashSuffix(normalizeKey(relKey));
 
   if (!forgeConfig) {
-    // Local fallback: save to uploads folder
-    const uploadsDir = path.join(process.cwd(), "uploads");
+    // Local / serverless tmp fallback: save to uploads folder
+    const isServerless = Boolean(process.env.VERCEL || process.env.AWS_LAMBDA_FUNCTION_NAME);
+    const uploadsDir = isServerless
+      ? path.join(os.tmpdir(), "velora-uploads")
+      : path.join(process.cwd(), "uploads");
     const filePath = path.join(uploadsDir, key);
     const dir = path.dirname(filePath);
     if (!fs.existsSync(dir)) {

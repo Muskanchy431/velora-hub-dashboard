@@ -31,15 +31,15 @@ const SAMPLE_DATASET_CARDS = [
     badge: "Telecommunications",
     badgeColor: "#3b82f6",
     badgeBg: "#eff6ff",
-    scale: "7,043 records, 21 columns",
+    scale: "7,043 records · 21 columns",
     discoveries: [
-      "Contract-based risk concentration (Month-to-month vs. Annual).",
-      "Fiber optic churn disparity (41.9% vs. 19.0% DSL).",
-      "Tenure-based inflection point (first 12 months vs. mature).",
-      "Electronic check payment method risk (33.6% churn).",
+      "Which subscription plans lose the most customers (month-to-month vs. yearly).",
+      "Differences in cancellation rates across internet service tiers.",
+      "When new customers are most likely to leave during their first 12 months.",
+      "How billing and payment methods relate to customer retention.",
     ],
     limitation:
-      "Observed churn label exists, but no future prediction observation window. Predictive modeling reflects cross-sectional association, not prospective churn forecasting.",
+      "Shows past customer cancellations so you can spot patterns today, though it does not track a future time window for forward forecasting.",
     source: "IBM Community / Kaggle Public Dataset",
     sourceUrl: "https://github.com/IBM/telco-customer-churn-on-icp4d",
   },
@@ -49,15 +49,15 @@ const SAMPLE_DATASET_CARDS = [
     badge: "E-commerce & Retail",
     badgeColor: "#10b981",
     badgeBg: "#ecfdf5",
-    scale: "1,067,371 records (sample of active customers profiled)",
+    scale: "1,067,371 records (active sample profiled)",
     discoveries: [
-      "Customer purchase recency and frequency distribution.",
-      "Revenue concentration (Pareto principle: top 20% generate ~80% of revenue).",
-      "Repeat purchase cycles and inter-purchase intervals.",
-      "Cross-border customer lifetime value variation (UK vs. international).",
+      "How often customers buy and how recently they placed an order.",
+      "Which customer groups bring in the largest share of your total sales.",
+      "Repeat purchasing habits and typical time between orders.",
+      "Revenue differences across countries (UK vs. international).",
     ],
     limitation:
-      "Transaction-level dataset. Churn must be defined by inactivity window (e.g., 90 days without purchase) rather than an explicit binary churn column. Velora derives customer-level metrics through aggregation.",
+      "Built from order receipts rather than a cancelled-account list, so Velora focuses on sales, repeat purchases, and inactivity signals instead of direct cancellations.",
     source: "UCI Machine Learning Repository",
     sourceUrl: "https://archive.ics.uci.edu/dataset/502/online+retail",
     directDownload: "https://archive.ics.uci.edu/static/public/502/online+retail+ii.zip",
@@ -69,25 +69,25 @@ const SAMPLE_DATASET_CARDS = [
     badge: "Banking & Financial Services",
     badgeColor: "#8b5cf6",
     badgeBg: "#f5f3ff",
-    scale: "41,188 records, 20 input variables, 1 outcome variable",
+    scale: "41,188 records · 20 inputs · 1 outcome",
     discoveries: [
-      "Term deposit subscription conversion drivers.",
-      "Economic indicator impact (euribor3m, consumer confidence, employment rate).",
-      "Campaign contact frequency saturation (diminishing returns after 3+ contacts).",
-      "Previous campaign outcome predictive power (poutcome='success' conversion rate).",
+      "Which customer profiles say 'yes' to term deposit offers.",
+      "How broader economic conditions affect campaign responses.",
+      "When repeated phone outreach stops improving conversion rates.",
+      "How past campaign success predicts future customer interest.",
     ],
     limitation:
-      "The target variable 'y' represents term deposit subscription (conversion), not churn. When using this dataset, Velora operates in conversion intelligence mode. The 'duration' column is excluded from predictive modeling to prevent target leakage, as noted in the original research.",
+      "Tracks campaign sign-ups rather than cancellations, so Velora automatically adapts to measure customer engagement and response instead of churn.",
     source: "UCI Machine Learning Repository / Moro et al., 2014",
     sourceUrl: "https://archive.ics.uci.edu/dataset/222/bank+marketing",
   },
 ];
 
 const LOADING_STEPS = [
-  "Downloading dataset & verifying integrity...",
-  "Parsing schema, data types & column profile...",
-  "Evaluating data quality & analytical readiness...",
-  "Deriving customer entities & computing decision brief...",
+  "Loading your dataset...",
+  "Reading columns and data format...",
+  "Checking data quality and customer records...",
+  "Preparing your plain-language business summary...",
 ];
 
 export function FirstTimeOnboarding({ onOpenUploadDialog }: FirstTimeOnboardingProps) {
@@ -165,17 +165,17 @@ export function FirstTimeOnboarding({ onOpenUploadDialog }: FirstTimeOnboardingP
         <div style={{ display: "inline-flex", alignItems: "center", gap: "8px", background: "#f5f3ff", border: "1px solid #ddd6fe", padding: "4px 12px", borderRadius: "20px", marginBottom: "14px" }}>
           <Sparkles style={{ width: 14, height: 14, color: "#6246ea" }} />
           <span style={{ fontSize: "11px", fontWeight: 800, color: "#6246ea", letterSpacing: "0.06em", textTransform: "uppercase" }}>
-            Precision Customer Intelligence
+            Customer Intelligence. Made Understandable.
           </span>
         </div>
         <h1 style={{ fontSize: "34px", fontWeight: 900, color: "#0f172a", letterSpacing: "-0.03em", margin: "0 0 8px", lineHeight: 1.15 }}>
           Welcome to Velora
         </h1>
         <h2 style={{ fontSize: "18px", fontWeight: 600, color: "#475569", margin: "0 0 16px", lineHeight: 1.3 }}>
-          Customer Intelligence &amp; Executive Decision Support
+          You don&apos;t need to understand data analytics to understand your customers.
         </h2>
         <p style={{ fontSize: "14px", color: "#64748b", lineHeight: 1.6, margin: 0 }}>
-          Turn your customer data into actionable business intelligence. Upload your own dataset or explore Velora using one of our recommended sample datasets.
+          Upload your customer spreadsheet to see who is buying, who may need attention, and what actions to take next — or try one of our sample datasets below.
         </p>
       </header>
 
@@ -235,7 +235,7 @@ export function FirstTimeOnboarding({ onOpenUploadDialog }: FirstTimeOnboardingP
             Drag and drop your dataset here, or <span style={{ color: "#6246ea", textDecoration: "underline" }}>browse files</span>
           </div>
           <div style={{ fontSize: "12px", color: "#64748b" }}>
-            Files are profiled locally and validated through Velora's deterministic evidence engine.
+            Velora automatically reads your columns, checks data quality, and explains every insight in plain English.
           </div>
           <button
             type="button"
@@ -254,7 +254,7 @@ export function FirstTimeOnboarding({ onOpenUploadDialog }: FirstTimeOnboardingP
         <div style={{ marginTop: "18px", display: "flex", alignItems: "flex-start", gap: "10px", background: "#f0fdf4", border: "1px solid #bbf7d0", borderRadius: "8px", padding: "12px 14px" }}>
           <Info style={{ width: 16, height: 16, color: "#16a34a", flexShrink: 0, marginTop: "2px" }} />
           <div style={{ fontSize: "12px", color: "#166534", lineHeight: 1.5 }}>
-            <strong>Recommended columns:</strong> Customer ID, Tenure, Monthly Charges, Total Charges, Churn Status. Velora adapts to other column structures automatically through semantic mapping.
+            <strong>Helpful tip:</strong> Including columns like Customer ID, Tenure, Monthly Spend, Total Spend, or Cancelled/Left status gives you deeper insights — and Velora automatically adapts to whatever columns your file uses.
           </div>
         </div>
       </section>
@@ -328,7 +328,7 @@ export function FirstTimeOnboarding({ onOpenUploadDialog }: FirstTimeOnboardingP
                   {/* What Velora Discovers */}
                   <div style={{ marginTop: "14px", marginBottom: "14px" }}>
                     <div style={{ fontSize: "11px", fontWeight: 800, textTransform: "uppercase", color: "#475569", letterSpacing: "0.04em", marginBottom: "8px" }}>
-                      What Velora Discovers:
+                      Business questions Velora answers:
                     </div>
                     <ul style={{ margin: 0, paddingLeft: "16px", fontSize: "12px", color: "#334155", lineHeight: 1.55 }}>
                       {card.discoveries.map((item, idx) => (
@@ -342,7 +342,7 @@ export function FirstTimeOnboarding({ onOpenUploadDialog }: FirstTimeOnboardingP
                   {/* Limitation Note */}
                   <div style={{ background: "#fffbeb", border: "1px solid #fef3c7", borderRadius: "8px", padding: "10px 12px", marginBottom: "14px" }}>
                     <div style={{ fontSize: "10px", fontWeight: 800, color: "#92400e", textTransform: "uppercase", marginBottom: "3px" }}>
-                      Analytical Limitation &amp; Governance:
+                      Good to know before exploring:
                     </div>
                     <p style={{ margin: 0, fontSize: "11.5px", color: "#78350f", lineHeight: 1.45 }}>
                       {card.limitation}

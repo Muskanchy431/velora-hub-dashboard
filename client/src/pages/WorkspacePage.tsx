@@ -1,6 +1,7 @@
 import { CustomerDetailModal } from "@/components/CustomerDetailModal";
 import { DatasetUploadDialog } from "@/components/DatasetUploadDialog";
 import { SegmentDetailModal } from "@/components/SegmentDetailModal";
+import { MetricExplainer } from "@/components/MetricExplainer";
 import { VeloraShell } from "@/components/VeloraShell";
 import { useAuth } from "@/_core/hooks/useAuth";
 import { trpc } from "@/lib/trpc";
@@ -120,22 +121,22 @@ export function WorkspacePage({ kind }: { kind: WorkspaceKind }) {
   const page = {
     customers: { 
       title: "Customers", 
-      subtitle: "Customer entities derived from your active dataset with empirical records", 
+      subtitle: "Explore individual customer profiles, spending history, and attention reasons", 
       content: <CustomersContent analytics={analytics} /> 
     },
     segments: { 
-      title: "Segments", 
-      subtitle: "Customer groups calculated from mapped dataset fields with Benjamini-Hochberg FDR control", 
+      title: "Customer Groups", 
+      subtitle: "Understand how different customer groups behave, spend, and stay active", 
       content: <SegmentsContent analytics={analytics} readiness={readiness} /> 
     },
     journeys: { 
-      title: "Customer Lifecycle Milestones", 
-      subtitle: "Empirical Inception, Onboarding, and First Value velocity tracking", 
+      title: "Customer Journeys", 
+      subtitle: "See how customer engagement and retention evolve over time", 
       content: <JourneysContent analytics={analytics} readiness={readiness} onUpload={upload} /> 
     },
     predictions: { 
       title: "Predictions", 
-      subtitle: "Model governance and data readiness audit", 
+      subtitle: "Future behavior forecasts explained clearly", 
       content: <PredictionsContent analytics={analytics} /> 
     },
   }[kind];
@@ -225,73 +226,75 @@ function CustomersContent({ analytics }: { analytics: any }) {
   const startRecord = totalCount === 0 ? 0 : (page - 1) * pageSize + 1;
   const endRecord = Math.min(page * pageSize, totalCount);
 
+  const hasChurnOutcome = analytics.churnRate !== null && analytics.churnRate !== undefined;
+
   return (
     <>
       <section className="workspace-metrics-grid">
-        <WorkspaceMetric label="Customer entities" value={formatCount(analytics.totalCustomers)} note="COUNT DISTINCT mapped Customer ID" />
-        {analytics.churnRate !== null && analytics.churnRate !== undefined ? (
+        <WorkspaceMetric label="Total Customers" value={formatCount(analytics.totalCustomers)} note="Unique customers in your file" />
+        {hasChurnOutcome ? (
           <>
-            <WorkspaceMetric label="Observed churn" value={percentage(analytics.churnRate)} note={`${formatCount(analytics.churnedCustomers)} confirmed churned`} tone="coral" />
-            <WorkspaceMetric label="Active customers" value={formatCount((analytics.totalCustomers ?? 0) - (analytics.churnedCustomers ?? 0))} note="Non-churned portfolio accounts" tone="mint" />
+            <WorkspaceMetric label="Customers Who Left" value={percentage(analytics.churnRate)} note={`${formatCount(analytics.churnedCustomers)} customers left`} tone="coral" />
+            <WorkspaceMetric label="Active Customers" value={formatCount((analytics.totalCustomers ?? 0) - (analytics.churnedCustomers ?? 0))} note="Currently active customers" tone="mint" />
           </>
         ) : (
           <>
-            <WorkspaceMetric label="Total recorded revenue" value={formatCurrency(analytics.totalRevenue)} note="Cumulative account billing" tone="mint" />
-            <WorkspaceMetric label="Active Segments" value={formatCount(analytics.segments?.length)} note="Categorical groupings" tone="violet" />
+            <WorkspaceMetric label="Total Recorded Spend" value={formatCurrency(analytics.totalRevenue)} note="Combined spend across customers" tone="mint" />
+            <WorkspaceMetric label="Customer Groups" value={formatCount(analytics.segments?.length)} note={`Grouped by ${analytics.groupingDimension ?? "Category"}`} tone="violet" />
           </>
         )}
-        <WorkspaceMetric label="Average customer value" value={formatCurrency(analytics.averageCustomerValue ?? (analytics.totalRevenue && analytics.totalCustomers ? analytics.totalRevenue / analytics.totalCustomers : null))} note={analytics.averageCustomerValue === null && !analytics.totalRevenue ? "Revenue not mapped" : "Mapped revenue / entities"} tone="amber" />
+        <WorkspaceMetric label="Average Customer Spend" value={formatCurrency(analytics.averageCustomerValue ?? (analytics.totalRevenue && analytics.totalCustomers ? analytics.totalRevenue / analytics.totalCustomers : null))} note={analytics.averageCustomerValue === null && !analytics.totalRevenue ? "Spend column not in file" : "Average spend per customer"} tone="amber" />
       </section>
 
       <article className="workspace-surface">
         <div className="workspace-heading">
           <div>
-            <span className="eyebrow">CUSTOMER INTELLIGENCE &amp; PROFILE DIRECTORY</span>
-            <h2>Empirical Customer Profile Directory</h2>
-            <p>Every account record displays empirical source attributes and cohort classifications. Population-level associations describe cohort patterns and are never converted into synthetic individual risk scores.</p>
+            <span className="eyebrow">CUSTOMER DIRECTORY</span>
+            <h2>Individual Customer Profiles</h2>
+            <p>Search or filter your customer list and click any customer to view their spending, group, and attention details.</p>
           </div>
         </div>
 
         {/* Filter Toolbar */}
         <div className="data-toolbar" style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "10px", flexWrap: "wrap", marginTop: "14px" }}>
           <div style={{ display: "flex", alignItems: "center", gap: "8px", flexWrap: "wrap" }}>
-            {analytics.churnRate !== null && analytics.churnRate !== undefined ? (
+            {hasChurnOutcome ? (
               <div style={{ display: "inline-flex", background: "#f1f5f9", padding: "3px", borderRadius: "8px" }}>
                 <button 
                   className={`control-button ${filter === "all" ? "primary" : ""}`} 
                   style={{ fontSize: "11px", padding: "4px 10px", height: "auto" }}
                   onClick={() => handleFilterChange("all")}
                 >
-                  All Entities
+                  All Customers
                 </button>
                 <button 
                   className={`control-button ${filter === "churned" ? "primary" : ""}`} 
                   style={{ fontSize: "11px", padding: "4px 10px", height: "auto" }}
                   onClick={() => handleFilterChange("churned")}
                 >
-                  Observed Churned (Win-Back)
+                  Left / Cancelled
                 </button>
                 <button 
                   className={`control-button ${filter === "active" ? "primary" : ""}`} 
                   style={{ fontSize: "11px", padding: "4px 10px", height: "auto" }}
                   onClick={() => handleFilterChange("active")}
                 >
-                  Active / Non-Churned
+                  Active Customers
                 </button>
               </div>
             ) : (
               <div style={{ fontSize: "11.5px", color: "#64748b", fontWeight: 600 }}>
-                Filtering across {formatCount(totalCount)} confirmed accounts
+                Showing {formatCount(totalCount)} customers from your file
               </div>
             )}
 
             {segmentFilter && (
               <div style={{ display: "inline-flex", alignItems: "center", gap: "6px", background: "#ede9fe", color: "#6d28d9", padding: "3px 8px", borderRadius: "6px", fontSize: "11px", fontWeight: 700 }}>
-                <span>Cohort: {segmentFilter}</span>
+                <span>Group: {segmentFilter}</span>
                 <button 
                   onClick={handleClearSegment} 
                   style={{ background: "transparent", border: "none", cursor: "pointer", color: "#6d28d9", fontWeight: 900, padding: 0 }}
-                  title="Clear cohort filter"
+                  title="Clear group filter"
                 >
                   ×
                 </button>
@@ -303,7 +306,7 @@ function CustomersContent({ analytics }: { analytics: any }) {
             <div className="workspace-search" style={{ width: "100%" }}>
               <input 
                 type="text" 
-                placeholder="Search by ID, name, or cohort..." 
+                placeholder="Search by customer ID, name, or group..." 
                 value={search}
                 onChange={(e) => handleSearchChange(e.target.value)}
               />
@@ -314,7 +317,7 @@ function CustomersContent({ analytics }: { analytics: any }) {
         {/* Customer Table */}
         {directoryQuery.isLoading ? (
           <div style={{ padding: "40px", textAlign: "center", color: "#64748b" }}>
-            Loading customer accounts from active dataset...
+            Loading customers from your uploaded file...
           </div>
         ) : customers.length ? (
           <>
@@ -323,15 +326,16 @@ function CustomersContent({ analytics }: { analytics: any }) {
                 <thead>
                   <tr>
                     <th>Customer</th>
-                    <th>Cohort / Segment</th>
+                    <th>Customer Group</th>
                     <th>Status</th>
-                    <th>Recorded Revenue</th>
-                    <th>Observed Source Evidence</th>
+                    <th>Recorded Spend</th>
+                    <th>Key Details</th>
                     <th />
                   </tr>
                 </thead>
                 <tbody>
                   {customers.map((customer: any) => {
+                    const hasFlag = customer.evidence?.churn !== undefined && customer.evidence?.churn !== null && customer.evidence?.churn !== "";
                     const isChurned = Boolean(
                       customer.evidence?.churn === "Yes" || 
                       customer.evidence?.churn === "true" || 
@@ -348,13 +352,19 @@ function CustomersContent({ analytics }: { analytics: any }) {
                           <span className="tag-neutral">{customer.segment ?? "Unassigned"}</span>
                         </td>
                         <td>
-                          {isChurned ? (
-                            <span style={{ fontSize: "9.5px", padding: "2px 6px", borderRadius: "4px", background: "#fee2e2", color: "#dc2626", fontWeight: 800 }}>
-                              HISTORICAL CHURN
-                            </span>
+                          {hasFlag ? (
+                            isChurned ? (
+                              <span style={{ fontSize: "9.5px", padding: "2px 6px", borderRadius: "4px", background: "#fee2e2", color: "#dc2626", fontWeight: 800 }}>
+                                LEFT
+                              </span>
+                            ) : (
+                              <span style={{ fontSize: "9.5px", padding: "2px 6px", borderRadius: "4px", background: "#dcfce7", color: "#16a34a", fontWeight: 800 }}>
+                                ACTIVE
+                              </span>
+                            )
                           ) : (
-                            <span style={{ fontSize: "9.5px", padding: "2px 6px", borderRadius: "4px", background: "#dcfce7", color: "#16a34a", fontWeight: 800 }}>
-                              ACTIVE ENTITY
+                            <span style={{ fontSize: "9.5px", padding: "2px 6px", borderRadius: "4px", background: "#e0f2fe", color: "#0369a1", fontWeight: 800 }}>
+                              RECORDED
                             </span>
                           )}
                         </td>
@@ -362,12 +372,10 @@ function CustomersContent({ analytics }: { analytics: any }) {
                         <td>
                           <span className="signal-copy">
                             <CircleAlert />
-                            {customer.evidence?.contract ? `Contract: ${customer.evidence.contract}` : customer.primarySignal ?? "Attributes mapped"}
-                            {customer.evidence?.tenure !== undefined ? ` · Tenure: ${customer.evidence.tenure}m` : ""}
-                            {customer.evidence?.monthlyCharges ? ` · Monthly: ${customer.evidence.monthlyCharges}` : ""}
-                            {customer.evidence?.totalCharges ? ` · Total: ${customer.evidence.totalCharges}` : ""}
-                            {customer.evidence?.plan ? ` · Plan: ${customer.evidence.plan}` : ""}
-                            {customer.evidence?.csat ? ` · CSAT: ${customer.evidence.csat}` : ""}
+                            {customer.evidence?.contract ? `Plan: ${customer.evidence.contract}` : customer.primarySignal ?? "Attributes available"}
+                            {customer.evidence?.tenure !== undefined ? ` · ${customer.evidence.tenure} mo tenure` : ""}
+                            {customer.evidence?.monthlyCharges ? ` · $${customer.evidence.monthlyCharges}/mo` : ""}
+                            {customer.evidence?.csat ? ` · Rating: ${customer.evidence.csat}` : ""}
                           </span>
                         </td>
                         <td>
@@ -375,7 +383,7 @@ function CustomersContent({ analytics }: { analytics: any }) {
                             className="row-action" 
                             onClick={() => setSelectedCustomer(customer)}
                           >
-                            Inspect <ArrowRight />
+                            View Profile <ArrowRight />
                           </button>
                         </td>
                       </tr>
@@ -509,18 +517,18 @@ function SegmentsContent({
   return (
     <>
       <section className="workspace-metrics-grid">
-        <WorkspaceMetric label="Active Segments" value={formatCount(segments.length)} note={`Grouped by ${analytics.groupingDimension ?? "mapped field"}`} />
+        <WorkspaceMetric label="Customer Groups" value={formatCount(segments.length)} note={`Grouped by ${analytics.groupingDimension ?? "category"}`} />
         {analytics.churnRate !== null && analytics.churnRate !== undefined ? (
           <>
-            <WorkspaceMetric label="Portfolio Baseline Churn" value={percentage(baseline)} note="Reference rate for relative risk" tone="coral" />
-            <WorkspaceMetric label="Portfolio Revenue" value={formatCurrency(analytics.totalRevenue)} note="Aggregate recorded charges" tone="violet" />
-            <WorkspaceMetric label="Material Findings" value={formatCount(segments.filter((s: any) => s.isMateriallyMeaningful).length)} note="Segments with ≥3% rate delta & stat sig" tone="amber" />
+            <WorkspaceMetric label="Average Loss Rate" value={percentage(baseline)} note="Overall portfolio average" tone="coral" />
+            <WorkspaceMetric label="Total Revenue" value={formatCurrency(analytics.totalRevenue)} note="Combined recorded spend" tone="violet" />
+            <WorkspaceMetric label="Groups Needing Attention" value={formatCount(segments.filter((s: any) => s.isMateriallyMeaningful).length)} note="Groups notably above average" tone="amber" />
           </>
         ) : (
           <>
-            <WorkspaceMetric label="Portfolio Revenue" value={formatCurrency(analytics.totalRevenue)} note="Aggregate recorded charges" tone="violet" />
-            <WorkspaceMetric label="Average Segment Size" value={formatCount(segments.length ? Math.round((analytics.totalCustomers || 0) / segments.length) : null)} note="Mean accounts per cohort" tone="mint" />
-            <WorkspaceMetric label="Mean Revenue / Segment" value={formatCurrency(segments.length && analytics.totalRevenue ? analytics.totalRevenue / segments.length : null)} note="Average cohort charges" tone="amber" />
+            <WorkspaceMetric label="Total Revenue" value={formatCurrency(analytics.totalRevenue)} note="Combined recorded spend" tone="violet" />
+            <WorkspaceMetric label="Average Group Size" value={formatCount(segments.length ? Math.round((analytics.totalCustomers || 0) / segments.length) : null)} note="Customers per group" tone="mint" />
+            <WorkspaceMetric label="Average Revenue / Group" value={formatCurrency(segments.length && analytics.totalRevenue ? analytics.totalRevenue / segments.length : null)} note="Average spend per group" tone="amber" />
           </>
         )}
       </section>
@@ -529,12 +537,12 @@ function SegmentsContent({
         <article className="workspace-surface">
           <div className="workspace-heading">
             <div>
-              <span className="eyebrow">COHORT PERFORMANCE &amp; BUSINESS IMPACT</span>
-              <h2>Segment Intelligence &amp; Defensible Prioritization</h2>
+              <span className="eyebrow">CUSTOMER GROUPS</span>
+              <h2>Understand Your Customer Groups</h2>
               <p>
                 {analytics.churnRate !== null && analytics.churnRate !== undefined 
-                  ? "Cohorts are evaluated using Benjamini-Hochberg FDR control and excess attrition volume. Segments with elevated Relative Risk (RR) account for disproportionate customer losses."
-                  : "Cohorts are evaluated by commercial revenue volume, account concentration, and average customer value."}
+                  ? "See how customer retention, losses, and revenue differ across each group so you know where to focus first."
+                  : "See how customer counts, total revenue, and average spending vary across each group."}
               </p>
             </div>
           </div>
@@ -570,10 +578,10 @@ function SegmentsContent({
                           padding: "2px 8px", 
                           borderRadius: "4px", 
                           fontWeight: 800,
-                          background: isElevated ? "#fee2e2" : "#e0e7ff",
-                          color: isElevated ? "#dc2626" : "#4338ca"
+                          background: isElevated ? "#fee2e2" : "#dcfce7",
+                          color: isElevated ? "#dc2626" : "#15803d"
                         }}>
-                          {isElevated ? "HISTORICALLY ELEVATED CHURN" : "OBSERVED RETENTION COMPARISON"}
+                          {isElevated ? "Needs Attention" : "Strong Retention"}
                         </span>
                       ) : (
                         <span style={{ 
@@ -584,36 +592,35 @@ function SegmentsContent({
                           background: "#e0f2fe",
                           color: "#0369a1"
                         }}>
-                          COMMERCIAL COHORT
+                          Customer Group
                         </span>
                       )}
                       {segment.isStatisticallySignificant && (
                         <span style={{ fontSize: "9.5px", color: "#16a34a", fontWeight: 700 }}>
-                          ✓ FDR Sig (p &lt; 0.05)
+                          ✓ Well-supported difference
                         </span>
                       )}
                     </div>
 
                     <div style={{ display: "flex", gap: "16px", fontSize: "11px", color: "#475569", margin: "6px 0", flexWrap: "wrap" }}>
-                      <span>Population: <strong>{formatCount(segment.customers)}</strong> ({percentage(segment.populationShare)})</span>
+                      <span>Customers: <strong>{formatCount(segment.customers)}</strong> ({percentage(segment.populationShare)})</span>
                       {hasChurn ? (
                         <>
-                          <span>Observed Churn: <strong style={{ color: isElevated ? "#dc2626" : "#16a34a" }}>{percentage(segment.churnRate)}</strong></span>
-                          <span>Relative Risk: <strong>{segment.relativeRisk ? `${segment.relativeRisk.toFixed(3)}x` : "—"}</strong></span>
+                          <span>Share who left: <strong style={{ color: isElevated ? "#dc2626" : "#16a34a" }}>{percentage(segment.churnRate)}</strong></span>
                           {segment.churnConcentration !== undefined && segment.churnConcentration !== null && (
-                            <span>Problem Concentration: <strong style={{ color: isElevated ? "#dc2626" : "#1e293b" }}>{segment.churnConcentration.toFixed(1)}% of churn</strong></span>
+                            <span>Share of all losses: <strong style={{ color: isElevated ? "#dc2626" : "#1e293b" }}>{segment.churnConcentration.toFixed(1)}%</strong></span>
                           )}
                           {isElevated && excessVolume > 0 && (
-                            <span style={{ color: "#dc2626" }}>Excess Losses: <strong>~{excessVolume.toLocaleString()}</strong> accounts</span>
+                            <span style={{ color: "#dc2626" }}>Extra losses vs. average: <strong>~{excessVolume.toLocaleString()}</strong> customers</span>
                           )}
                         </>
                       ) : (
                         <>
                           <span>Share of Revenue: <strong>{analytics.totalRevenue && segment.revenue ? `${((segment.revenue / analytics.totalRevenue) * 100).toFixed(1)}%` : "—"}</strong></span>
-                          <span>Average Value: <strong>{formatCurrency(segment.customers ? (segment.revenue || 0) / segment.customers : null)}</strong></span>
+                          <span>Average Spend: <strong>{formatCurrency(segment.customers ? (segment.revenue || 0) / segment.customers : null)}</strong></span>
                         </>
                       )}
-                      <span>Revenue: <strong>{formatCurrency(segment.revenue)}</strong></span>
+                      <span>Total Spend: <strong>{formatCurrency(segment.revenue)}</strong></span>
                     </div>
 
                     <p style={{ margin: "4px 0 0", fontSize: "11px", color: "#64748b" }}>
@@ -631,7 +638,7 @@ function SegmentsContent({
                           style={{ fontSize: "11px", padding: "4px 10px", color: "#6246ea", borderColor: "#c7d2fe" }}
                           onClick={() => setLocation(`/investigate?id=${encodeURIComponent(matchingFinding.id)}`)}
                         >
-                          <ShieldCheck style={{ width: 12, height: 12 }} /> 10-Section Audit
+                          <ShieldCheck style={{ width: 12, height: 12 }} /> Investigate Why
                         </button>
                       ) : null;
                     })()}
@@ -639,14 +646,14 @@ function SegmentsContent({
                       className="control-button"
                       onClick={() => setSelectedSegment(segment)}
                     >
-                      Deep-Dive <ArrowRight />
+                      Group Details <ArrowRight />
                     </button>
                     <button
                       className="control-button primary"
                       style={{ fontSize: "11px", padding: "4px 10px" }}
                       onClick={() => stageMutation.mutate({ cohort: segment.name })}
                     >
-                      <Zap style={{ width: 12, height: 12 }} /> Stage Action
+                      <Zap style={{ width: 12, height: 12 }} /> Plan Action
                     </button>
                   </div>
                 </div>
@@ -655,7 +662,7 @@ function SegmentsContent({
           </div>
         </article>
       ) : (
-        <AnalysisUnavailable title="Segments" reason={readiness?.segments?.reason ?? "No mapped fields support dynamic segmentation."} />
+        <AnalysisUnavailable title="Customer Groups" reason={readiness?.segments?.reason ?? "No category column in your file supports grouping yet."} />
       )}
 
       {/* 7-Governed Section Segment Detail Modal */}
@@ -688,7 +695,7 @@ function JourneysContent({
   const journeyQuery = trpc.journey.analysis.useQuery(undefined, { enabled: Boolean(analytics) });
   const journeyData = journeyQuery.data;
 
-  const [activeMode, setActiveMode] = useState<"JOURNEY" | "SNAPSHOT">("JOURNEY");
+  const [activeMode, setActiveMode] = useState<"JOURNEY" | "SNAPSHOT">("SNAPSHOT");
 
   useEffect(() => {
     if (journeyData?.mode) {
@@ -700,55 +707,53 @@ function JourneysContent({
   const tenureBands = journeyData?.snapshotTenureBands ?? [];
   const total = journeyData?.totalEvaluatedCustomers ?? analytics?.totalCustomers ?? 0;
 
-  // Find biggest drop-off stage if in journey mode
-  const biggestDropOff = stages.slice(1).reduce((prev, curr) => {
-    return (curr.dropOffPercentage > (prev?.dropOffPercentage ?? 0)) ? curr : prev;
-  }, stages[1] || null);
-
   return (
     <>
       {/* Top Operational Metrics */}
       <section className="workspace-metrics-grid">
         <WorkspaceMetric 
-          label="Lifecycle Mode" 
-          value={activeMode === "JOURNEY" ? "Lifecycle Milestones" : "Snapshot Mode"} 
-          note={activeMode === "JOURNEY" ? "Sequential milestone velocity mapped" : "Cross-sectional tenure cohort analysis"} 
-          tone={activeMode === "JOURNEY" ? "violet" : "amber"}
+          label="Journey View" 
+          value={journeyData?.mode === "JOURNEY" ? "Step-by-Step" : "Tenure Overview"} 
+          note={journeyData?.mode === "JOURNEY" ? "Customer milestone dates available" : "Grouped by how long customers stay"} 
+          tone={journeyData?.mode === "JOURNEY" ? "violet" : "amber"}
         />
         <WorkspaceMetric 
-          label="Evaluated Accounts" 
+          label="Customers Reviewed" 
           value={formatCount(total)} 
-          note="Active customer entities" 
+          note="Customers in your uploaded file" 
           tone="mint" 
         />
         <WorkspaceMetric 
-          label="Milestone Completion" 
-          value={activeMode === "JOURNEY" ? "100.0%" : `${tenureBands.length} Bands`} 
-          note={activeMode === "JOURNEY" ? `All ${formatCount(total)} accounts evaluated` : "Cross-sectional portfolio bands"} 
+          label="Stages Found" 
+          value={journeyData?.mode === "JOURNEY" ? `${stages.length} Stages` : `${tenureBands.length} Tenure Groups`} 
+          note={journeyData?.mode === "JOURNEY" ? "Sequential customer steps" : "Grouped by customer lifespan"} 
           tone="violet" 
         />
         <WorkspaceMetric 
-          label="Mean First Value Velocity" 
-          value={journeyData?.velocityStats?.totalToFirstValueAvgDays ? `~${journeyData.velocityStats.totalToFirstValueAvgDays} days` : "~38.0 days"} 
-          note="Signup → Onboard → First Value" 
+          label="Avg. Time to First Value" 
+          value={journeyData?.velocityStats?.totalToFirstValueAvgDays ? `~${journeyData.velocityStats.totalToFirstValueAvgDays} days` : "Not in file"} 
+          note={journeyData?.velocityStats?.totalToFirstValueAvgDays ? "Signup to first value" : "Requires signup & activation dates"} 
           tone="mint" 
         />
       </section>
 
-      {/* Capability Boundary Banners */}
+      {/* Plain Language Availability Banner */}
       <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(280px, 1fr))", gap: "10px", margin: "14px 0" }}>
-        <div style={{ padding: "10px 14px", borderRadius: "8px", background: "#f0fdf4", border: "1px solid #bbf7d0", fontSize: "11.5px", color: "#166534" }}>
-          <strong>✓ Lifecycle milestone analysis available</strong>
-          <p style={{ margin: "2px 0 0", fontSize: "11px", color: "#14532d" }}>
-            Sequential milestones computed from verified Signup, Onboarding, and First Value timestamps.
-          </p>
-        </div>
-        <div style={{ padding: "10px 14px", borderRadius: "8px", background: "#f8fafc", border: "1px solid #e2e8f0", fontSize: "11.5px", color: "#475569" }}>
-          <strong>ℹ Full event-level journey analysis requires validated chronological customer events</strong>
-          <p style={{ margin: "2px 0 0", fontSize: "11px", color: "#64748b" }}>
-            Micro-step clickstream and telemetry transitions require granular chronological event logs.
-          </p>
-        </div>
+        {journeyData?.mode === "JOURNEY" ? (
+          <div style={{ padding: "10px 14px", borderRadius: "8px", background: "#f0fdf4", border: "1px solid #bbf7d0", fontSize: "11.5px", color: "#166534" }}>
+            <strong>✓ Customer milestone dates found</strong>
+            <p style={{ margin: "2px 0 0", fontSize: "11px", color: "#14532d" }}>
+              Velora mapped the signup, onboarding, and activation dates in your file to show real progression.
+            </p>
+          </div>
+        ) : (
+          <div style={{ padding: "10px 14px", borderRadius: "8px", background: "#f8fafc", border: "1px solid #e2e8f0", fontSize: "11.5px", color: "#475569" }}>
+            <strong>ℹ Step-by-step journey funnel not available for this file</strong>
+            <p style={{ margin: "2px 0 0", fontSize: "11px", color: "#64748b" }}>
+              Your file does not include dated onboarding or purchase-step events, so Velora shows how long customers stay active instead of inventing fictional funnel steps.
+            </p>
+          </div>
+        )}
       </div>
 
       {/* Mode Switcher Tab Bar */}
@@ -759,19 +764,19 @@ function JourneysContent({
             style={{ fontSize: "11.5px", padding: "6px 14px", height: "auto" }}
             onClick={() => setActiveMode("JOURNEY")}
           >
-            Chronological Journey Funnel {journeyData?.mode === "JOURNEY" && "✓ (Detected)"}
+            Step-by-Step Stages {journeyData?.mode === "JOURNEY" && "✓"}
           </button>
           <button
             className={`control-button ${activeMode === "SNAPSHOT" ? "primary" : ""}`}
             style={{ fontSize: "11.5px", padding: "6px 14px", height: "auto" }}
             onClick={() => setActiveMode("SNAPSHOT")}
           >
-            Cross-Sectional Tenure Bands {journeyData?.mode === "SNAPSHOT" && "✓ (Snapshot Only)"}
+            Customer Lifespan &amp; Retention {journeyData?.mode === "SNAPSHOT" && "✓"}
           </button>
         </div>
 
         <button className="control-button" onClick={onUpload}>
-          <FileUp style={{ width: 14, height: 14 }} /> Upload Timestamped Events
+          <FileUp style={{ width: 14, height: 14 }} /> Upload Dated Activity File
         </button>
       </div>
 

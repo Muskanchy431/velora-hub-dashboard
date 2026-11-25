@@ -15,11 +15,15 @@ import type { OperationalAlert, AlertStatus } from "./alertEngine";
 import { ENV } from './_core/env';
 
 import fs from "fs";
+import os from "os";
 import path from "path";
 
 let _db: ReturnType<typeof drizzle> | null = null;
 
-const DATA_DIR = path.join(process.cwd(), "data");
+const isServerless = Boolean(process.env.VERCEL || process.env.AWS_LAMBDA_FUNCTION_NAME);
+const DATA_DIR = isServerless
+  ? path.join(os.tmpdir(), "velora-data")
+  : path.join(process.cwd(), "data");
 const LOCAL_DB_FILE = path.join(DATA_DIR, "local_db.json");
 
 type LocalStore = {

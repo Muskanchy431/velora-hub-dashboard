@@ -1,27 +1,24 @@
 import { VeloraShell } from "@/components/VeloraShell";
+import { MetricExplainer } from "@/components/MetricExplainer";
 import { useAuth } from "@/_core/hooks/useAuth";
 import { trpc } from "@/lib/trpc";
 import {
   Activity,
-  AlertTriangle,
-  ArrowRight,
   BrainCircuit,
   CheckCircle2,
+  ChevronDown,
   ChevronLeft,
   ChevronRight,
+  ChevronUp,
   CircleAlert,
-  Clock,
-  Database,
   FileCheck2,
-  Info,
   RefreshCw,
-  Search,
   ShieldCheck,
   Sparkles,
   Target,
-  Zap,
 } from "lucide-react";
 import { useState } from "react";
+import { useLocation } from "wouter";
 import { toast } from "sonner";
 
 function formatCount(val: number | null | undefined): string {
@@ -34,526 +31,325 @@ function formatPercent(val: number | null | undefined): string {
   return `${val.toFixed(1)}%`;
 }
 
+function getBusinessBandLabel(band: string): string {
+  switch (band) {
+    case "CRITICAL":
+      return "High likelihood of leaving";
+    case "ELEVATED":
+      return "Needs attention";
+    case "MODERATE":
+      return "Keep an eye on";
+    default:
+      return "Low likelihood of leaving";
+  }
+}
+
+function getReliabilityText(rocAuc?: number): { label: string; detail: string } {
+  if (!rocAuc) {
+    return { label: "Not yet evaluated", detail: "Run a check on your data to measure how reliable predictions are." };
+  }
+  if (rocAuc >= 0.8) {
+    return { label: "High reliability", detail: `Correctly separates higher-risk customers in most historical comparisons (${Math.round(rocAuc * 100)}% discrimination score).` };
+  }
+  if (rocAuc >= 0.7) {
+    return { label: "Good reliability", detail: `Useful for prioritizing outreach, though best combined with human judgment (${Math.round(rocAuc * 100)}% score).` };
+  }
+  return { label: "Experimental / Limited", detail: "Current data gives only modest predictive clues. Use group patterns before relying on individual scores." };
+}
+
 export default function Predictions() {
   const { isAuthenticated } = useAuth();
+  const [, setLocation] = useLocation();
   const [page, setPage] = useState(1);
-  const [pageSize, setPageSize] = useState(25);
+  const [pageSize] = useState(25);
   const [search, setSearch] = useState("");
   const [riskBand, setRiskBand] = useState<string>("ALL");
   const [govFilter, setGovFilter] = useState<"ALL" | "APPROVED" | "REJECTED">("ALL");
+  const [showTechnicalDetails, setShowTechnicalDetails] = useState(false);
 
-  const utils = trpc.useContext();
+  const utils = trpc.useUtils();
+  const activeDataset = trpc.dataset.active.useQuery(undefined, { enabled: isAuthenticated });
   const modelStatusQuery = trpc.model.status.useQuery(undefined, { enabled: isAuthenticated });
-  const predictionsQuery = trpc.model.predictions.useQuery({
-    page,
-    pageSize,
-    search: search.trim() ? search.trim() : undefined,
-    riskBand: riskBand !== "ALL" ? riskBand : undefined,
-  }, {
-    enabled: isAuthenticated && Boolean(modelStatusQuery.data?.isTrained),
-  });
+  const predictionsQuery = trpc.model.predictions.useQuery(
+    {
+      page,
+      pageSize,
+      search: search.trim() ? search.trim() : undefined,
+      riskBand: riskBand !== "ALL" ? riskBand : undefined,
+    },
+    {
+      enabled: isAuthenticated && Boolean(modelStatusQuery.data?.isTrained),
+    }
+  );
 
   const trainMutation = trpc.model.train.useMutation({
     onSuccess: (res) => {
       utils.model.status.invalidate();
       utils.model.predictions.invalidate();
-      toast.success("Baseline Model Trained & Evaluated", {
-        description: `ROC-AUC: ${res.artifact.evaluationMetrics.rocAuc.toFixed(3)} · Tested on ${res.artifact.testRowCount.toLocaleString()} held-out accounts.`,
+      toast.success("Predictions Ready", {
+        description: `Checked against ${res.artifact.testRowCount.toLocaleString()} past customers to confirm reliability.`,
       });
     },
     onError: (err) => {
-      toast.error("Training failed", { description: err.message });
-    }
+      toast.error("Could not generate predictions", { description: err.message });
+    },
   });
+
+  if (!activeDataset.data && !activeDataset.isLoading) {
+    return (
+      <VeloraShell title="Predictions" subtitle="Identify customers who may need attention and understand why">
+        <section className="workspace workspace-page">
+          <div className="imported-data-empty">
+            <Sparkles />
+            <div>
+              <strong>No Customer Dataset Connected</strong>
+              <span>Upload your dataset or select a sample dataset on Overview to see if customer behavior predictions are supported.</span>
+              <button className="control-button primary" onClick={() => setLocation("/")} style={{ marginTop: "12px" }}>
+                Go to Overview &amp; Connect Dataset
+              </button>
+            </div>
+          </div>
+        </section>
+      </VeloraShell>
+    );
+  }
 
   const status = modelStatusQuery.data;
   const isTrained = status?.isTrained ?? false;
   const artifact = status?.artifact;
   const evalMetrics = artifact?.evaluationMetrics;
+  const targetMapped = status?.readiness.targetMapped ?? false;
+
+  const isCertified = isTrained && artifact?.certificationStatus === "CERTIFIED";
+  const isInvalidated = isTrained && artifact?.certificationStatus === "INVALIDATED";
 
   const predictions = predictionsQuery.data?.predictions ?? [];
   const totalCount = predictionsQuery.data?.totalCount ?? 0;
   const totalPages = predictionsQuery.data?.totalPages ?? 1;
 
+  const reliability = getReliabilityText(evalMetrics?.rocAuc);
+
   return (
-    <VeloraShell title="Predictions & Machine Learning" subtitle="Certified Model-Readiness & Probabilistic Customer Scoring">
-      <section className="workspace" aria-label="Machine learning predictions workspace">
-        {/* Governance Banner */}
-        {(() => {
-          const isCertified = isTrained && artifact?.certificationStatus === "CERTIFIED";
-          const isInvalidated = isTrained && artifact?.certificationStatus === "INVALIDATED";
-
-          return (
-            <div style={{
-              padding: "16px 20px",
-              borderRadius: "10px",
-              background: isCertified 
-                ? "linear-gradient(135deg, #f0fdf4 0%, #ffffff 100%)" 
-                : isInvalidated 
-                ? "linear-gradient(135deg, #fff1f2 0%, #ffffff 100%)"
-                : "linear-gradient(135deg, #f8fafc 0%, #ffffff 100%)",
-              border: `1px solid ${isCertified ? "#bbf7d0" : isInvalidated ? "#fecaca" : "#e2e8f0"}`,
-              display: "flex",
-              alignItems: "center",
-              justifyContent: "space-between",
-              flexWrap: "wrap",
-              gap: "14px",
-              marginBottom: "16px",
-            }}>
-              <div>
-                <div style={{ display: "flex", alignItems: "center", gap: "8px", marginBottom: "4px", flexWrap: "wrap" }}>
-                  <span style={{
-                    fontSize: "10px",
-                    fontWeight: 800,
-                    padding: "2px 8px",
-                    borderRadius: "4px",
-                    background: isCertified ? "#16a34a" : isInvalidated ? "#dc2626" : "#64748b",
-                    color: "#ffffff",
-                    textTransform: "uppercase",
-                  }}>
-                    {isCertified 
-                      ? "MODEL CERTIFIED · ZERO LEAKAGE" 
-                      : isInvalidated 
-                      ? "MODEL INVALIDATED · GOVERNANCE REJECTED" 
-                      : "MODEL NOT CONFIGURED"}
-                  </span>
-                  <strong style={{ fontSize: "13px", color: isCertified ? "#14532d" : isInvalidated ? "#991b1b" : "#334155" }}>
-                    {isCertified
-                      ? `Certified Predictive Model: ${artifact?.algorithm}`
-                      : isInvalidated
-                      ? `Governance Invalidation: ${artifact?.invalidationReason || "Out-of-sample metric failure or target leakage detected."}`
-                      : "Velora Governance Rule: Predictive individual risk scores require validated training."}
-                  </strong>
-                </div>
-                <p style={{ margin: 0, fontSize: "11.5px", color: isCertified ? "#166534" : isInvalidated ? "#7f1d1d" : "#64748b" }}>
-                  {isCertified
-                    ? `Trained on ${artifact?.trainingRowCount.toLocaleString()} accounts (70%); validated out-of-sample on ${artifact?.testRowCount.toLocaleString()} held-out accounts (30%). Clean pre-outcome feature whitelist strictly enforced.`
-                    : isInvalidated
-                    ? "Production prediction scoring and downstream automated interventions are disabled until all 5 data-science governance gates pass cleanly."
-                    : "Predictive individual risk scores are locked until an out-of-sample holdout test is executed. Velora never displays fabricated predictions."}
-                </p>
-              </div>
-
-              <div>
-                <button
-                  className="control-button primary"
-                  disabled={trainMutation.isPending || !status?.readiness.targetMapped}
-                  onClick={() => trainMutation.mutate()}
-                  style={isInvalidated ? { background: "#dc2626", borderColor: "#dc2626" } : undefined}
-                >
-                  {trainMutation.isPending ? (
-                    <>Training on Holdout Split...</>
-                  ) : isTrained ? (
-                    <><RefreshCw style={{ width: 13, height: 13 }} /> Retrain &amp; Re-evaluate Model</>
-                  ) : (
-                    <><BrainCircuit style={{ width: 13, height: 13 }} /> Train &amp; Validate Baseline Model</>
-                  )}
-                </button>
-              </div>
+    <VeloraShell title="Predictions" subtitle="Spot customers who may leave, understand why, and see how reliable the forecast is">
+      <section className="workspace" aria-label="Customer behavior predictions">
+        {/* Level 1 Status Banner */}
+        <div
+          style={{
+            padding: "18px 22px",
+            borderRadius: "12px",
+            background: isCertified
+              ? "linear-gradient(135deg, #f0fdf4 0%, #ffffff 100%)"
+              : isInvalidated
+              ? "linear-gradient(135deg, #fff1f2 0%, #ffffff 100%)"
+              : "linear-gradient(135deg, #f8fafc 0%, #ffffff 100%)",
+            border: `1px solid ${isCertified ? "#bbf7d0" : isInvalidated ? "#fecaca" : "#e2e8f0"}`,
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "space-between",
+            flexWrap: "wrap",
+            gap: "14px",
+            marginBottom: "18px",
+          }}
+        >
+          <div style={{ maxWidth: "740px" }}>
+            <div style={{ display: "flex", alignItems: "center", gap: "8px", marginBottom: "6px", flexWrap: "wrap" }}>
+              <span
+                style={{
+                  fontSize: "10px",
+                  fontWeight: 800,
+                  padding: "2px 8px",
+                  borderRadius: "4px",
+                  background: isCertified ? "#16a34a" : isInvalidated ? "#dc2626" : "#475569",
+                  color: "#ffffff",
+                  textTransform: "uppercase",
+                }}
+              >
+                {isCertified
+                  ? "Predictions Ready & Checked"
+                  : isInvalidated
+                  ? "Needs Review Before Using"
+                  : targetMapped
+                  ? "Ready to Analyze"
+                  : "Not Available for This File"}
+              </span>
+              <strong style={{ fontSize: "14px", color: isCertified ? "#14532d" : isInvalidated ? "#991b1b" : "#0f172a" }}>
+                {isCertified
+                  ? "Customer likelihood scores are active and tested against past outcomes"
+                  : isInvalidated
+                  ? "These predictions did not pass our reliability checks"
+                  : targetMapped
+                  ? "See which customers may need attention based on your historical patterns"
+                  : "This dataset does not include past cancellation outcomes"}
+              </strong>
             </div>
-          );
-        })()}
-
-        {/* Governance Diagnostics Gate Breakdown */}
-        {isTrained && artifact?.governanceDiagnostics && artifact.governanceDiagnostics.length > 0 && (
-          <article className="workspace-surface" style={{ marginBottom: "16px" }}>
-            <div className="workspace-heading">
-              <div>
-                <span className="eyebrow">AUDITABLE DIAGNOSTICS</span>
-                <h3 style={{ margin: 0, fontSize: "15px", fontWeight: 800, color: "#0f172a" }}>
-                  Data Science Certification Gates ({artifact.governanceDiagnostics.filter(g => g.passed).length} / {artifact.governanceDiagnostics.length} Passed)
-                </h3>
-              </div>
-            </div>
-
-            <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))", gap: "10px", marginTop: "12px" }}>
-              {artifact.governanceDiagnostics.map((g, idx) => (
-                <div key={idx} style={{
-                  padding: "12px",
-                  borderRadius: "8px",
-                  background: g.passed ? "#f0fdf4" : "#fff1f2",
-                  border: `1px solid ${g.passed ? "#bbf7d0" : "#fecaca"}`
-                }}>
-                  <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "4px" }}>
-                    <span style={{ fontSize: "10.5px", fontWeight: 800, color: g.passed ? "#166534" : "#991b1b" }}>
-                      {g.gateName}
-                    </span>
-                    <span style={{
-                      fontSize: "9px",
-                      fontWeight: 800,
-                      padding: "1px 6px",
-                      borderRadius: "4px",
-                      background: g.passed ? "#dcfce7" : "#fee2e2",
-                      color: g.passed ? "#15803d" : "#dc2626"
-                    }}>
-                      {g.passed ? "PASSED" : "FAILED"}
-                    </span>
-                  </div>
-                  <div style={{ fontSize: "12px", fontWeight: 700, color: "#0f172a" }}>
-                    Observed: {g.value}
-                  </div>
-                  <div style={{ fontSize: "10px", color: "#64748b", margin: "2px 0 4px" }}>
-                    Requirement: {g.threshold}
-                  </div>
-                  <p style={{ margin: 0, fontSize: "11px", color: g.passed ? "#14532d" : "#7f1d1d" }}>
-                    {g.details}
-                  </p>
-                </div>
-              ))}
-            </div>
-          </article>
-        )}
-
-        {/* 4-Step Readiness Audit Checklist */}
-        <article className="workspace-surface" style={{ marginBottom: "16px" }}>
-          <div className="workspace-heading">
-            <div>
-              <span className="eyebrow">DATA SCIENCE GOVERNANCE</span>
-              <h3 style={{ margin: 0, fontSize: "15px", fontWeight: 800, color: "#0f172a" }}>
-                Predictive Model Readiness &amp; Certification Gates
-              </h3>
-            </div>
+            <p style={{ margin: 0, fontSize: "12.5px", color: isCertified ? "#166534" : isInvalidated ? "#7f1d1d" : "#475569", lineHeight: 1.5 }}>
+              {isCertified
+                ? `Trained on ${artifact?.trainingRowCount.toLocaleString()} customers and tested on ${artifact?.testRowCount.toLocaleString()} held-out customers. These scores show estimated likelihood based on past behavior, not guaranteed future events.`
+                : isInvalidated
+                ? `Reason: ${artifact?.invalidationReason || "The data did not meet quality or leakage standards."} Velora withholds individual scores unless checks pass.`
+                : targetMapped
+                ? "Click the button to examine past patterns in your file, check reliability on a held-out sample, and flag customers who may need follow-up."
+                : "Forecasting which customers might leave requires a column showing who stayed vs. left (or cancelled). You can still explore customer groups and revenue in Overview and Segments."}
+            </p>
           </div>
 
-          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))", gap: "10px", marginTop: "12px" }}>
-            <div style={{ padding: "12px", borderRadius: "8px", background: status?.readiness.targetMapped ? "#f0fdf4" : "#fff1f2", border: `1px solid ${status?.readiness.targetMapped ? "#bbf7d0" : "#fecaca"}` }}>
-              <span style={{ fontSize: "10px", fontWeight: 800, color: status?.readiness.targetMapped ? "#16a34a" : "#dc2626", textTransform: "uppercase" }}>
-                1. Target Variable: {status?.readiness.targetMapped ? "CONFIRMED" : "MISSING"}
-              </span>
-              <h4 style={{ margin: "4px 0 2px", fontSize: "12.5px", color: "#0f172a" }}>
-                {status?.readiness.targetColumn ?? "Churn Flag Column"}
-              </h4>
-              <p style={{ margin: 0, fontSize: "11px", color: "#64748b" }}>
-                {status?.readiness.targetMapped ? "Binary outcome column mapped and validated." : "Map Churn Flag in Dataset Setup."}
-              </p>
-            </div>
-
-            <div style={{ padding: "12px", borderRadius: "8px", background: status?.readiness.hasPredictors ? "#f0fdf4" : "#fff1f2", border: `1px solid ${status?.readiness.hasPredictors ? "#bbf7d0" : "#fecaca"}` }}>
-              <span style={{ fontSize: "10px", fontWeight: 800, color: status?.readiness.hasPredictors ? "#16a34a" : "#dc2626", textTransform: "uppercase" }}>
-                2. Feature Matrix: {status?.readiness.hasPredictors ? "CONFIRMED" : "PENDING"}
-              </span>
-              <h4 style={{ margin: "4px 0 2px", fontSize: "12.5px", color: "#0f172a" }}>
-                {artifact ? `${artifact.featureNames.length} Engineered Predictors` : "Attributes Available"}
-              </h4>
-              <p style={{ margin: 0, fontSize: "11px", color: "#64748b" }}>
-                Categorical one-hot dummies and standardized numeric predictors.
-              </p>
-            </div>
-
-            <div style={{ padding: "12px", borderRadius: "8px", background: isTrained ? "#f0fdf4" : "#fffbeb", border: `1px solid ${isTrained ? "#bbf7d0" : "#fed7aa"}` }}>
-              <span style={{ fontSize: "10px", fontWeight: 800, color: isTrained ? "#16a34a" : "#ea580c", textTransform: "uppercase" }}>
-                3. Holdout Split: {isTrained ? "VALIDATED" : "PENDING TRAINING"}
-              </span>
-              <h4 style={{ margin: "4px 0 2px", fontSize: "12.5px", color: "#0f172a" }}>
-                {isTrained ? `${artifact?.testRowCount.toLocaleString()} Test Accounts (30%)` : "70% Train / 30% Test"}
-              </h4>
-              <p style={{ margin: 0, fontSize: "11px", color: "#64748b" }}>
-                Deterministic stratified split ensures zero data leakage.
-              </p>
-            </div>
-
-            {(() => {
-              const certStatus = artifact?.certificationStatus;
-              const isCert = certStatus === "CERTIFIED";
-              const isInvalid = certStatus === "INVALIDATED" || certStatus === "BLOCKED";
-              const bg = isCert ? "#f0fdf4" : isInvalid ? "#fff1f2" : isTrained ? "#f8fafc" : "#fffbeb";
-              const border = isCert ? "#bbf7d0" : isInvalid ? "#fecaca" : isTrained ? "#e2e8f0" : "#fed7aa";
-              const color = isCert ? "#16a34a" : isInvalid ? "#dc2626" : isTrained ? "#475569" : "#ea580c";
-              const label = certStatus ? certStatus : isTrained ? "EVALUATED" : "LOCKED";
-              return (
-                <div style={{ padding: "12px", borderRadius: "8px", background: bg, border: `1px solid ${border}` }}>
-                  <span style={{ fontSize: "10px", fontWeight: 800, color, textTransform: "uppercase" }}>
-                    4. Model Certification: {label}
-                  </span>
-                  <h4 style={{ margin: "4px 0 2px", fontSize: "12.5px", color: "#0f172a" }}>
-                    {isTrained ? `ROC-AUC: ${evalMetrics?.rocAuc.toFixed(3)} (${isCert ? "CERTIFIED" : isInvalid ? "INVALIDATED" : "EVALUATED"})` : "ROC-AUC & F1 Withheld"}
-                  </h4>
-                  <p style={{ margin: 0, fontSize: "11px", color: "#64748b" }}>
-                    {isCert
-                      ? "All 5 diagnostic gates passed on out-of-sample held-out data."
-                      : isInvalid
-                      ? `Gate Failure: ${artifact?.invalidationReason ?? "Diagnostic threshold failed"}`
-                      : "Evaluated exclusively on out-of-sample held-out data."}
-                  </p>
-                </div>
-              );
-            })()}
+          <div>
+            {targetMapped && (
+              <button
+                className="control-button primary"
+                disabled={trainMutation.isPending}
+                onClick={() => trainMutation.mutate()}
+                style={isInvalidated ? { background: "#dc2626", borderColor: "#dc2626" } : undefined}
+              >
+                {trainMutation.isPending ? (
+                  <>Analyzing customer patterns...</>
+                ) : isTrained ? (
+                  <>
+                    <RefreshCw style={{ width: 13, height: 13 }} /> Re-check Predictions
+                  </>
+                ) : (
+                  <>
+                    <BrainCircuit style={{ width: 13, height: 13 }} /> Generate Customer Predictions
+                  </>
+                )}
+              </button>
+            )}
           </div>
-        </article>
+        </div>
 
+        {/* Plain-Language Summary Cards when trained */}
         {isTrained && evalMetrics && (
           <>
-            {/* Out-of-Sample Evaluation Metrics */}
-            <section className="kpi-grid">
+            <section className="kpi-grid" style={{ marginBottom: "16px" }}>
               <article className="metric-card">
-                <div className="metric-heading">
-                  <span className="metric-glyph" style={{ background: "#edf0ff", color: "#3858df" }}><Activity /></span>
-                  Holdout ROC-AUC
+                <div className="metric-heading" style={{ display: "flex", justifyContent: "space-between", width: "100%" }}>
+                  <span style={{ display: "inline-flex", alignItems: "center", gap: "8px" }}>
+                    <span className="metric-glyph" style={{ background: "#e8f8ef", color: "#1ba565" }}><ShieldCheck /></span>
+                    How Reliable This Is
+                  </span>
+                  <MetricExplainer
+                    title="Prediction Reliability"
+                    whatItMeans="Measures how well the pattern matches real customer outcomes on customers held back during testing."
+                    whyItMatters="Prevents acting on unreliable guesses."
+                    howCalculated="Tested predictions against 30% of past customers that were hidden during pattern discovery."
+                  />
                 </div>
-                <div className="metric-value">{evalMetrics.rocAuc.toFixed(3)}</div>
-                <div className="metric-trend neutral"><span><strong>Discrimination index</strong> (Random = 0.500)</span></div>
+                <div className="metric-value" style={{ fontSize: "20px" }}>{reliability.label}</div>
+                <div className="metric-trend neutral"><span>{reliability.detail}</span></div>
               </article>
 
               <article className="metric-card">
                 <div className="metric-heading">
-                  <span className="metric-glyph" style={{ background: "#f3eafe", color: "#9349db" }}><Target /></span>
-                  Holdout PR-AUC
+                  <span className="metric-glyph" style={{ background: "#edf0ff", color: "#3858df" }}><Target /></span>
+                  Overall Accuracy on Test Sample
                 </div>
-                <div className="metric-value">{evalMetrics.prAuc.toFixed(3)}</div>
-                <div className="metric-trend neutral"><span><strong>Precision-Recall curve</strong> area</span></div>
+                <div className="metric-value">{formatPercent(evalMetrics.accuracy * 100)}</div>
+                <div className="metric-trend neutral"><span>Tested on {formatCount(artifact.testRowCount)} customers</span></div>
               </article>
 
               <article className="metric-card">
                 <div className="metric-heading">
-                  <span className="metric-glyph" style={{ background: "#e8f8ef", color: "#1ba565" }}><CheckCircle2 /></span>
-                  Brier Score
+                  <span className="metric-glyph" style={{ background: "#f3eafe", color: "#9349db" }}><Sparkles /></span>
+                  Top Influencing Factors
                 </div>
-                <div className="metric-value">{evalMetrics.brierScore.toFixed(3)}</div>
-                <div className="metric-trend neutral"><span><strong>Mean squared error</strong> (0 = perfect)</span></div>
-              </article>
-
-              <article className="metric-card">
-                <div className="metric-heading">
-                  <span className="metric-glyph" style={{ background: "#fff6e6", color: "#d98a13" }}><FileCheck2 /></span>
-                  Precision / Recall (F1)
+                <div className="metric-value" style={{ fontSize: "15px", lineHeight: 1.35 }}>
+                  {artifact.topDrivers.slice(0, 2).map(d => d.feature).join(", ") || "Multiple attributes"}
                 </div>
-                <div className="metric-value">{formatPercent(evalMetrics.precision * 100)} / {formatPercent(evalMetrics.recall * 100)}</div>
-                <div className="metric-trend neutral"><span><strong>F1: {evalMetrics.f1Score.toFixed(3)}</strong> at threshold {evalMetrics.decisionThreshold}</span></div>
+                <div className="metric-trend neutral"><span>Strongest clues in your file</span></div>
               </article>
             </section>
 
-            {/* Confusion Matrix & Feature Drivers */}
-            <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(320px, 1fr))", gap: "16px", marginTop: "16px" }}>
-              {/* Out-of-Sample Confusion Matrix */}
-              <article className="workspace-surface" style={{ margin: 0 }}>
-                <div className="workspace-heading">
-                  <div>
-                    <span className="eyebrow">HOLDOUT EVALUATION (N={artifact.testRowCount.toLocaleString()})</span>
-                    <h3 style={{ margin: 0, fontSize: "14px", fontWeight: 800 }}>Certified Confusion Matrix</h3>
-                  </div>
+            {/* Primary Factors Explaining What Influences Results */}
+            <article className="workspace-surface" style={{ marginBottom: "16px" }}>
+              <div className="workspace-heading">
+                <div>
+                  <span className="eyebrow">KEY DRIVERS</span>
+                  <h3 style={{ margin: 0, fontSize: "15px", fontWeight: 800 }}>Factors Influencing the Result</h3>
+                  <p style={{ margin: "2px 0 0", fontSize: "12px", color: "#64748b" }}>
+                    The customer attributes that most strongly push likelihood up or keep customers active.
+                  </p>
                 </div>
+              </div>
 
-                <div style={{ marginTop: "14px" }}>
-                  <table style={{ width: "100%", borderCollapse: "collapse", fontSize: "12px", textAlign: "center" }}>
-                    <thead>
-                      <tr style={{ background: "#f8fafc" }}>
-                        <th style={{ padding: "8px", border: "1px solid #e2e8f0", textAlign: "left" }}>Actual Outcome</th>
-                        <th style={{ padding: "8px", border: "1px solid #e2e8f0" }}>Predicted Churn</th>
-                        <th style={{ padding: "8px", border: "1px solid #e2e8f0" }}>Predicted Active</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      <tr>
-                        <td style={{ padding: "10px", border: "1px solid #e2e8f0", fontWeight: 700, textAlign: "left" }}>Actual Churned (1)</td>
-                        <td style={{ padding: "10px", border: "1px solid #e2e8f0", background: "#f0fdf4", color: "#166534", fontWeight: 800 }}>
-                          TP: {formatCount(evalMetrics.confusionMatrix.truePositives)}
-                        </td>
-                        <td style={{ padding: "10px", border: "1px solid #e2e8f0", background: "#fff1f2", color: "#991b1b" }}>
-                          FN: {formatCount(evalMetrics.confusionMatrix.falseNegatives)}
-                        </td>
-                      </tr>
-                      <tr>
-                        <td style={{ padding: "10px", border: "1px solid #e2e8f0", fontWeight: 700, textAlign: "left" }}>Actual Active (0)</td>
-                        <td style={{ padding: "10px", border: "1px solid #e2e8f0", background: "#fff1f2", color: "#991b1b" }}>
-                          FP: {formatCount(evalMetrics.confusionMatrix.falsePositives)}
-                        </td>
-                        <td style={{ padding: "10px", border: "1px solid #e2e8f0", background: "#f0fdf4", color: "#166534", fontWeight: 800 }}>
-                          TN: {formatCount(evalMetrics.confusionMatrix.trueNegatives)}
-                        </td>
-                      </tr>
-                    </tbody>
-                  </table>
-                  <div style={{ marginTop: "8px", fontSize: "11px", color: "#64748b" }}>
-                    Accuracy on test holdout: <strong>{formatPercent(evalMetrics.accuracy * 100)}</strong> · Classification threshold: <strong>{evalMetrics.decisionThreshold}</strong>
-                  </div>
-                </div>
-              </article>
-
-              {/* Top Feature Drivers */}
-              <article className="workspace-surface" style={{ margin: 0 }}>
-                <div className="workspace-heading">
-                  <div>
-                    <span className="eyebrow">STATISTICAL INFERENCE</span>
-                    <h3 style={{ margin: 0, fontSize: "14px", fontWeight: 800 }}>Primary Model Drivers (Weights)</h3>
-                  </div>
-                </div>
-
-                <div style={{ display: "grid", gap: "8px", marginTop: "14px" }}>
-                  {artifact.topDrivers.map((d) => (
-                    <div key={d.feature} style={{ display: "flex", alignItems: "center", justifyContent: "space-between", padding: "6px 10px", borderRadius: "6px", background: "#f8fafc", border: "1px solid #e2e8f0", fontSize: "11.5px" }}>
-                      <span style={{ fontWeight: 600, color: "#1e293b" }}>{d.feature}</span>
-                      <span style={{
+              <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(260px, 1fr))", gap: "10px", marginTop: "12px" }}>
+                {artifact.topDrivers.slice(0, 8).map((d) => (
+                  <div
+                    key={d.feature}
+                    style={{
+                      display: "flex",
+                      alignItems: "center",
+                      justifyContent: "space-between",
+                      padding: "8px 12px",
+                      borderRadius: "8px",
+                      background: "#f8fafc",
+                      border: "1px solid #e2e8f0",
+                      fontSize: "12px",
+                    }}
+                  >
+                    <span style={{ fontWeight: 700, color: "#1e293b" }}>{d.feature}</span>
+                    <span
+                      style={{
                         fontSize: "10px",
                         fontWeight: 800,
-                        padding: "2px 6px",
+                        padding: "2px 8px",
                         borderRadius: "4px",
                         background: d.direction === "risk_driver" ? "#fee2e2" : "#dcfce7",
                         color: d.direction === "risk_driver" ? "#dc2626" : "#15803d",
-                      }}>
-                        {d.direction === "risk_driver" ? `+${d.coefficient} (Increases Risk)` : `${d.coefficient} (Protective Anchor)`}
-                      </span>
-                    </div>
-                  ))}
-                </div>
-              </article>
-            </div>
-
-            {/* Feature Governance & Leakage Prevention Audit Table */}
-            {artifact?.featureGovernance && (
-              <article className="workspace-surface" style={{ marginTop: "16px" }}>
-                <div className="workspace-heading">
-                  <div>
-                    <span className="eyebrow">FEATURE GOVERNANCE &amp; TARGET LEAKAGE AUDIT</span>
-                    <h3 style={{ margin: 0, fontSize: "15px", fontWeight: 800, color: "#0f172a" }}>
-                      Pre-Outcome Variable Certification (8-Field Governance Schema)
-                    </h3>
-                    <p style={{ margin: "4px 0 0", fontSize: "11.5px", color: "#64748b" }}>
-                      Strict pre-outcome whitelist enforced: only variables available before churn occurrence are approved for training. All post-outcome columns, experiment flags, and target proxies are quarantined.
-                    </p>
+                      }}
+                    >
+                      {d.direction === "risk_driver" ? "Increases Risk" : "Helps Retention"}
+                    </span>
                   </div>
+                ))}
+              </div>
+            </article>
 
-                  <div style={{ display: "inline-flex", background: "#f1f5f9", padding: "3px", borderRadius: "8px" }}>
-                    <button
-                      className={`control-button ${govFilter === "ALL" ? "primary" : ""}`}
-                      style={{ fontSize: "11px", padding: "4px 10px", height: "auto" }}
-                      onClick={() => setGovFilter("ALL")}
-                    >
-                      All Columns ({artifact.featureGovernance.length})
-                    </button>
-                    <button
-                      className={`control-button ${govFilter === "APPROVED" ? "primary" : ""}`}
-                      style={{ fontSize: "11px", padding: "4px 10px", height: "auto" }}
-                      onClick={() => setGovFilter("APPROVED")}
-                    >
-                      Approved Pre-Outcome ({artifact.featureGovernance.filter(f => f.approvedForModeling).length})
-                    </button>
-                    <button
-                      className={`control-button ${govFilter === "REJECTED" ? "primary" : ""}`}
-                      style={{ fontSize: "11px", padding: "4px 10px", height: "auto" }}
-                      onClick={() => setGovFilter("REJECTED")}
-                    >
-                      Quarantined / Excluded ({artifact.featureGovernance.filter(f => !f.approvedForModeling).length})
-                    </button>
-                  </div>
-                </div>
-
-                <div className="workspace-table-wrap" style={{ marginTop: "14px", maxHeight: "360px", overflowY: "auto" }}>
-                  <table className="workspace-table">
-                    <thead>
-                      <tr>
-                        <th>Feature Name</th>
-                        <th>Source Column</th>
-                        <th>Available at Prediction</th>
-                        <th>Future Info</th>
-                        <th>Derived from Target</th>
-                        <th>Post-Outcome</th>
-                        <th>Governance Status</th>
-                        <th>Audit Rationale</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {artifact.featureGovernance
-                        .filter(f => {
-                          if (govFilter === "APPROVED") return f.approvedForModeling;
-                          if (govFilter === "REJECTED") return !f.approvedForModeling;
-                          return true;
-                        })
-                        .map(f => (
-                          <tr key={f.sourceColumn}>
-                            <td><strong>{f.featureName}</strong></td>
-                            <td><code>{f.sourceColumn}</code></td>
-                            <td>
-                              <span style={{ fontSize: "11px", color: f.availableAtPredictionTime ? "#16a34a" : "#dc2626", fontWeight: 700 }}>
-                                {f.availableAtPredictionTime ? "Yes" : "No"}
-                              </span>
-                            </td>
-                            <td>
-                              <span style={{ fontSize: "11px", color: f.futureInformation ? "#dc2626" : "#64748b", fontWeight: f.futureInformation ? 700 : 400 }}>
-                                {f.futureInformation ? "Yes (Leak)" : "No"}
-                              </span>
-                            </td>
-                            <td>
-                              <span style={{ fontSize: "11px", color: f.derivedFromTarget ? "#dc2626" : "#64748b", fontWeight: f.derivedFromTarget ? 700 : 400 }}>
-                                {f.derivedFromTarget ? "Yes (Leak)" : "No"}
-                              </span>
-                            </td>
-                            <td>
-                              <span style={{ fontSize: "11px", color: f.derivedFromPostOutcomeData ? "#dc2626" : "#64748b", fontWeight: f.derivedFromPostOutcomeData ? 700 : 400 }}>
-                                {f.derivedFromPostOutcomeData ? "Yes (Post-Hoc)" : "No"}
-                              </span>
-                            </td>
-                            <td>
-                              <span style={{
-                                fontSize: "10px",
-                                fontWeight: 800,
-                                padding: "2px 8px",
-                                borderRadius: "4px",
-                                background: f.approvedForModeling ? "#dcfce7" : "#fee2e2",
-                                color: f.approvedForModeling ? "#15803d" : "#b91c1c",
-                              }}>
-                                {f.approvedForModeling ? "APPROVED" : "EXCLUDED"}
-                              </span>
-                            </td>
-                            <td style={{ fontSize: "11.5px", color: "#475569" }}>
-                              {f.reason}
-                            </td>
-                          </tr>
-                        ))}
-                    </tbody>
-                  </table>
-                </div>
-              </article>
-            )}
-
-            {/* Individual Customer Probabilistic Predictions Directory */}
+            {/* Customer Likelihood Table */}
             {artifact?.certificationStatus !== "CERTIFIED" ? (
               <article className="workspace-surface" style={{ marginTop: "16px", padding: "32px", textAlign: "center", background: "#fffafb", border: "1px solid #fee2e2" }}>
                 <CircleAlert style={{ width: 36, height: 36, color: "#dc2626", margin: "0 auto 10px" }} />
                 <h3 style={{ fontSize: "16px", fontWeight: 800, color: "#991b1b", margin: "0 0 6px" }}>
-                  Production Scoring Locked: Model Governance Check Failed
+                  Individual Scores Withheld: Reliability Check Not Passed
                 </h3>
-                <p style={{ maxWidth: "600px", margin: "0 auto 14px", fontSize: "12px", color: "#7f1d1d", lineHeight: 1.5 }}>
-                  Under Velora Data Science Governance, individual customer probability predictions cannot be generated or consumed downstream when the model artifact is in state <strong>{artifact?.certificationStatus ?? "INVALIDATED"}</strong>.
-                  {artifact?.invalidationReason && (
-                    <span style={{ display: "block", marginTop: "6px", fontWeight: 700 }}>
-                      Gate Failure: {artifact.invalidationReason}
-                    </span>
-                  )}
+                <p style={{ maxWidth: "600px", margin: "0 auto 14px", fontSize: "12.5px", color: "#7f1d1d", lineHeight: 1.5 }}>
+                  Velora refuses to display unreliable individual scores as settled facts.{" "}
+                  {artifact?.invalidationReason ? `Detail: ${artifact.invalidationReason}` : ""}
                 </p>
-                <button
-                  className="control-button primary"
-                  style={{ background: "#dc2626", borderColor: "#dc2626" }}
-                  onClick={() => trainMutation.mutate()}
-                  disabled={trainMutation.isPending}
-                >
-                  <RefreshCw style={{ width: 13, height: 13 }} /> Retrain &amp; Re-evaluate Model
-                </button>
               </article>
             ) : (
               <article className="workspace-surface" style={{ marginTop: "16px" }}>
                 <div className="workspace-heading">
                   <div>
-                    <span className="eyebrow">PREDICTIVE CUSTOMER SCORING</span>
+                    <span className="eyebrow">CUSTOMER OUTLOOK</span>
                     <h3 style={{ margin: 0, fontSize: "16px", fontWeight: 800, color: "#0f172a" }}>
-                      Calibrated Customer Probability Predictions
+                      Customers Sorted by Likelihood of Leaving
                     </h3>
-                    <p style={{ margin: "4px 0 0", fontSize: "11.5px", color: "#64748b" }}>
-                      Probabilities represent model-estimated likelihoods, not certainty. Interventions should prioritize high-probability accounts with high commercial value.
+                    <p style={{ margin: "4px 0 0", fontSize: "12px", color: "#64748b" }}>
+                      Focus outreach on customers marked &quot;High likelihood of leaving&quot; or &quot;Needs attention&quot; alongside their key reasons.
                     </p>
                   </div>
                 </div>
 
                 {/* Toolbar */}
                 <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "12px", flexWrap: "wrap", margin: "14px 0" }}>
-                  <div style={{ display: "inline-flex", background: "#f1f5f9", padding: "3px", borderRadius: "8px" }}>
-                    {["ALL", "CRITICAL", "ELEVATED", "MODERATE", "LOW"].map(b => (
+                  <div style={{ display: "inline-flex", background: "#f1f5f9", padding: "3px", borderRadius: "8px", flexWrap: "wrap", gap: "2px" }}>
+                    {[
+                      { id: "ALL", label: "All Customers" },
+                      { id: "CRITICAL", label: "High Likelihood" },
+                      { id: "ELEVATED", label: "Needs Attention" },
+                      { id: "MODERATE", label: "Watch" },
+                      { id: "LOW", label: "Low Likelihood" },
+                    ].map((b) => (
                       <button
-                        key={b}
-                        className={`control-button ${riskBand === b ? "primary" : ""}`}
+                        key={b.id}
+                        className={`control-button ${riskBand === b.id ? "primary" : ""}`}
                         style={{ fontSize: "11px", padding: "4px 10px", height: "auto" }}
-                        onClick={() => { setRiskBand(b); setPage(1); }}
+                        onClick={() => {
+                          setRiskBand(b.id);
+                          setPage(1);
+                        }}
                       >
-                        {b}
+                        {b.label}
                       </button>
                     ))}
                   </div>
@@ -561,99 +357,234 @@ export default function Predictions() {
                   <div className="workspace-search" style={{ maxWidth: "300px" }}>
                     <input
                       type="text"
-                      placeholder="Search customer ID..."
+                      placeholder="Search by Customer ID..."
                       value={search}
-                      onChange={(e) => { setSearch(e.target.value); setPage(1); }}
+                      onChange={(e) => {
+                        setSearch(e.target.value);
+                        setPage(1);
+                      }}
                     />
                   </div>
                 </div>
 
-              {/* Predictions Table */}
-              <div className="workspace-table-wrap">
-                <table className="workspace-table">
-                  <thead>
-                    <tr>
-                      <th>Customer ID</th>
-                      <th>Estimated Churn Probability</th>
-                      <th>Risk Band</th>
-                      <th>Top Contributing Predictors</th>
-                      <th>Model Artifact</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {predictions.map(p => (
-                      <tr key={p.customerId}>
-                        <td>
-                          <strong>{p.customerId}</strong>
-                        </td>
-                        <td>
-                          <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
-                            <strong style={{
-                              color: p.predictedProbabilityPct >= 60 ? "#dc2626" : p.predictedProbabilityPct >= 35 ? "#ea580c" : "#16a34a"
-                            }}>
-                              {p.predictedProbabilityPct.toFixed(1)}%
-                            </strong>
-                            <div style={{ width: "60px", height: "6px", background: "#f1f5f9", borderRadius: "3px", overflow: "hidden" }}>
-                              <div style={{
-                                width: `${p.predictedProbabilityPct}%`,
-                                height: "100%",
-                                background: p.predictedProbabilityPct >= 60 ? "#dc2626" : p.predictedProbabilityPct >= 35 ? "#ea580c" : "#16a34a",
-                              }} />
-                            </div>
-                          </div>
-                        </td>
-                        <td>
-                          <span style={{
-                            fontSize: "9.5px",
-                            fontWeight: 800,
-                            padding: "2px 6px",
-                            borderRadius: "4px",
-                            background: p.riskBand === "CRITICAL" ? "#fee2e2" : p.riskBand === "ELEVATED" ? "#ffedd5" : "#f1f5f9",
-                            color: p.riskBand === "CRITICAL" ? "#dc2626" : p.riskBand === "ELEVATED" ? "#c2410c" : "#475569",
-                          }}>
-                            {p.riskBand}
-                          </span>
-                        </td>
-                        <td>
-                          <span style={{ fontSize: "11px", color: "#475569" }}>
-                            {p.topFactors.map(f => `${f.feature} (${f.contribution > 0 ? "+" : ""}${f.contribution})`).join(" · ")}
-                          </span>
-                        </td>
-                        <td>
-                          <code style={{ fontSize: "10px", color: "#64748b" }}>{p.modelVersion}</code>
-                        </td>
+                {/* Predictions Table */}
+                <div className="workspace-table-wrap">
+                  <table className="workspace-table">
+                    <thead>
+                      <tr>
+                        <th>Customer</th>
+                        <th>Estimated Likelihood</th>
+                        <th>Classification</th>
+                        <th>Why Flagged (Main Reasons)</th>
                       </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-
-              {/* Pagination */}
-              <div style={{
-                display: "flex",
-                justifyContent: "space-between",
-                alignItems: "center",
-                padding: "12px 16px",
-                borderTop: "1px solid #e2e8f0",
-                background: "#f8fafc",
-                fontSize: "12px",
-                color: "#64748b"
-              }}>
-                <div>Showing <strong>{((page - 1) * pageSize) + 1}</strong> to <strong>{Math.min(page * pageSize, totalCount)}</strong> of <strong>{formatCount(totalCount)}</strong> accounts</div>
-                <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
-                  <button className="control-button" disabled={page <= 1} onClick={() => setPage(p => Math.max(1, p - 1))}>
-                    <ChevronLeft style={{ width: 14, height: 14 }} /> Prev
-                  </button>
-                  <span>Page {page} of {totalPages}</span>
-                  <button className="control-button" disabled={page >= totalPages} onClick={() => setPage(p => Math.min(totalPages, p + 1))}>
-                    Next <ChevronRight style={{ width: 14, height: 14 }} />
-                  </button>
+                    </thead>
+                    <tbody>
+                      {predictions.map((p) => (
+                        <tr key={p.customerId}>
+                          <td>
+                            <strong>{p.customerId}</strong>
+                          </td>
+                          <td>
+                            <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
+                              <strong
+                                style={{
+                                  color: p.predictedProbabilityPct >= 60 ? "#dc2626" : p.predictedProbabilityPct >= 35 ? "#ea580c" : "#16a34a",
+                                }}
+                              >
+                                {p.predictedProbabilityPct.toFixed(0)}%
+                              </strong>
+                              <div style={{ width: "60px", height: "6px", background: "#f1f5f9", borderRadius: "3px", overflow: "hidden" }}>
+                                <div
+                                  style={{
+                                    width: `${p.predictedProbabilityPct}%`,
+                                    height: "100%",
+                                    background: p.predictedProbabilityPct >= 60 ? "#dc2626" : p.predictedProbabilityPct >= 35 ? "#ea580c" : "#16a34a",
+                                  }}
+                                />
+                              </div>
+                            </div>
+                          </td>
+                          <td>
+                            <span
+                              style={{
+                                fontSize: "10px",
+                                fontWeight: 800,
+                                padding: "2px 8px",
+                                borderRadius: "4px",
+                                background: p.riskBand === "CRITICAL" ? "#fee2e2" : p.riskBand === "ELEVATED" ? "#ffedd5" : "#f1f5f9",
+                                color: p.riskBand === "CRITICAL" ? "#dc2626" : p.riskBand === "ELEVATED" ? "#c2410c" : "#475569",
+                              }}
+                            >
+                              {getBusinessBandLabel(p.riskBand)}
+                            </span>
+                          </td>
+                          <td>
+                            <span style={{ fontSize: "11.5px", color: "#475569" }}>
+                              {p.topFactors.map((f) => `${f.feature} (${f.direction === "increases_risk" ? "raises risk" : "helps retention"})`).join(" · ")}
+                            </span>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
                 </div>
-              </div>
+
+                {/* Pagination */}
+                <div
+                  style={{
+                    display: "flex",
+                    justifyContent: "space-between",
+                    alignItems: "center",
+                    padding: "12px 16px",
+                    borderTop: "1px solid #e2e8f0",
+                    background: "#f8fafc",
+                    fontSize: "12px",
+                    color: "#64748b",
+                  }}
+                >
+                  <div>
+                    Showing <strong>{(page - 1) * pageSize + 1}</strong> to <strong>{Math.min(page * pageSize, totalCount)}</strong> of{" "}
+                    <strong>{formatCount(totalCount)}</strong> customers
+                  </div>
+                  <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
+                    <button className="control-button" disabled={page <= 1} onClick={() => setPage((p) => Math.max(1, p - 1))}>
+                      <ChevronLeft style={{ width: 14, height: 14 }} /> Prev
+                    </button>
+                    <span>
+                      Page {page} of {totalPages}
+                    </span>
+                    <button className="control-button" disabled={page >= totalPages} onClick={() => setPage((p) => Math.min(totalPages, p + 1))}>
+                      Next <ChevronRight style={{ width: 14, height: 14 }} />
+                    </button>
+                  </div>
+                </div>
+              </article>
+            )}
+
+            {/* LEVEL 3: OPTIONAL TECHNICAL MODEL DETAILS */}
+            <article className="workspace-surface" style={{ marginTop: "16px" }}>
+              <button
+                type="button"
+                onClick={() => setShowTechnicalDetails(!showTechnicalDetails)}
+                style={{
+                  background: "none",
+                  border: "none",
+                  padding: 0,
+                  cursor: "pointer",
+                  width: "100%",
+                  display: "flex",
+                  alignItems: "center",
+                  justifyContent: "space-between",
+                  fontSize: "13px",
+                  fontWeight: 800,
+                  color: "#0f172a",
+                }}
+              >
+                <span style={{ display: "inline-flex", alignItems: "center", gap: "8px" }}>
+                  <FileCheck2 style={{ width: 16, height: 16, color: "#6246ea" }} />
+                  Technical Model Details &amp; Validation Metrics (Level 3 — Optional for Analysts)
+                </span>
+                {showTechnicalDetails ? <ChevronUp style={{ width: 16, height: 16 }} /> : <ChevronDown style={{ width: 16, height: 16 }} />}
+              </button>
+
+              {showTechnicalDetails && (
+                <div style={{ marginTop: "16px", display: "grid", gap: "16px" }}>
+                  {/* Technical Scores */}
+                  <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(160px, 1fr))", gap: "10px" }}>
+                    <div style={{ padding: "10px 12px", background: "#f8fafc", borderRadius: "8px", border: "1px solid #e2e8f0" }}>
+                      <span style={{ fontSize: "10px", color: "#64748b", display: "block" }}>Algorithm</span>
+                      <strong style={{ fontSize: "12px", color: "#0f172a" }}>{artifact.algorithm}</strong>
+                    </div>
+                    <div style={{ padding: "10px 12px", background: "#f8fafc", borderRadius: "8px", border: "1px solid #e2e8f0" }}>
+                      <span style={{ fontSize: "10px", color: "#64748b", display: "block" }}>Holdout ROC-AUC</span>
+                      <strong style={{ fontSize: "14px", color: "#0f172a" }}>{evalMetrics.rocAuc.toFixed(3)}</strong>
+                    </div>
+                    <div style={{ padding: "10px 12px", background: "#f8fafc", borderRadius: "8px", border: "1px solid #e2e8f0" }}>
+                      <span style={{ fontSize: "10px", color: "#64748b", display: "block" }}>Holdout PR-AUC</span>
+                      <strong style={{ fontSize: "14px", color: "#0f172a" }}>{evalMetrics.prAuc.toFixed(3)}</strong>
+                    </div>
+                    <div style={{ padding: "10px 12px", background: "#f8fafc", borderRadius: "8px", border: "1px solid #e2e8f0" }}>
+                      <span style={{ fontSize: "10px", color: "#64748b", display: "block" }}>Brier Score</span>
+                      <strong style={{ fontSize: "14px", color: "#0f172a" }}>{evalMetrics.brierScore.toFixed(3)}</strong>
+                    </div>
+                    <div style={{ padding: "10px 12px", background: "#f8fafc", borderRadius: "8px", border: "1px solid #e2e8f0" }}>
+                      <span style={{ fontSize: "10px", color: "#64748b", display: "block" }}>Precision / Recall (F1)</span>
+                      <strong style={{ fontSize: "13px", color: "#0f172a" }}>
+                        {formatPercent(evalMetrics.precision * 100)} / {formatPercent(evalMetrics.recall * 100)} (F1 {evalMetrics.f1Score.toFixed(2)})
+                      </strong>
+                    </div>
+                  </div>
+
+                  {/* Governance Gates */}
+                  {artifact.governanceDiagnostics?.length > 0 && (
+                    <div>
+                      <h4 style={{ margin: "0 0 8px", fontSize: "12px", fontWeight: 800, color: "#0f172a" }}>
+                        Validation Checks ({artifact.governanceDiagnostics.filter((g) => g.passed).length}/{artifact.governanceDiagnostics.length} Passed)
+                      </h4>
+                      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(200px, 1fr))", gap: "8px" }}>
+                        {artifact.governanceDiagnostics.map((g, idx) => (
+                          <div key={idx} style={{ padding: "10px", borderRadius: "8px", background: g.passed ? "#f0fdf4" : "#fff1f2", border: `1px solid ${g.passed ? "#bbf7d0" : "#fecaca"}`, fontSize: "11px" }}>
+                            <strong style={{ color: g.passed ? "#166534" : "#991b1b" }}>{g.gateName}</strong>
+                            <div>Observed: {g.value} (Req: {g.threshold})</div>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+
+                  {/* Leakage Audit Table */}
+                  {artifact.featureGovernance && (
+                    <div>
+                      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "8px", flexWrap: "wrap", gap: "8px" }}>
+                        <h4 style={{ margin: 0, fontSize: "12px", fontWeight: 800, color: "#0f172a" }}>Feature &amp; Data Leakage Audit</h4>
+                        <div style={{ display: "inline-flex", background: "#f1f5f9", padding: "3px", borderRadius: "6px" }}>
+                          {(["ALL", "APPROVED", "REJECTED"] as const).map((g) => (
+                            <button
+                              key={g}
+                              className={`control-button ${govFilter === g ? "primary" : ""}`}
+                              style={{ fontSize: "10.5px", padding: "3px 8px", height: "auto" }}
+                              onClick={() => setGovFilter(g)}
+                            >
+                              {g}
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+                      <div className="workspace-table-wrap" style={{ maxHeight: "280px", overflowY: "auto" }}>
+                        <table className="workspace-table">
+                          <thead>
+                            <tr>
+                              <th>Feature</th>
+                              <th>Source Column</th>
+                              <th>Status</th>
+                              <th>Reason</th>
+                            </tr>
+                          </thead>
+                          <tbody>
+                            {artifact.featureGovernance
+                              .filter((f) => (govFilter === "APPROVED" ? f.approvedForModeling : govFilter === "REJECTED" ? !f.approvedForModeling : true))
+                              .map((f) => (
+                                <tr key={f.sourceColumn}>
+                                  <td><strong>{f.featureName}</strong></td>
+                                  <td><code>{f.sourceColumn}</code></td>
+                                  <td>
+                                    <span style={{ fontSize: "10px", fontWeight: 800, color: f.approvedForModeling ? "#15803d" : "#b91c1c" }}>
+                                      {f.approvedForModeling ? "APPROVED" : "EXCLUDED"}
+                                    </span>
+                                  </td>
+                                  <td style={{ fontSize: "11px" }}>{f.reason}</td>
+                                </tr>
+                              ))}
+                          </tbody>
+                        </table>
+                      </div>
+                    </div>
+                  )}
+                </div>
+              )}
             </article>
-          )}
-        </>
-      )}
+          </>
+        )}
       </section>
     </VeloraShell>
   );

@@ -1,6 +1,7 @@
 import axios from "axios";
 import JSZip from "jszip";
 import fs from "fs";
+import os from "os";
 import path from "path";
 import * as XLSX from "xlsx";
 import { 
@@ -123,7 +124,10 @@ export const SAMPLE_DATASETS: Record<"telco" | "retail" | "bank", SampleDatasetM
   },
 };
 
-const CACHE_DIR = path.join(process.cwd(), "data", "sample_cache");
+const isServerless = Boolean(process.env.VERCEL || process.env.AWS_LAMBDA_FUNCTION_NAME);
+const CACHE_DIR = isServerless
+  ? path.join(os.tmpdir(), "velora-sample-cache")
+  : path.join(process.cwd(), "data", "sample_cache");
 
 function ensureCacheDir() {
   if (!fs.existsSync(CACHE_DIR)) {

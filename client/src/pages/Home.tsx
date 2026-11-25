@@ -2,6 +2,7 @@ import { DatasetUploadDialog } from "@/components/DatasetUploadDialog";
 import { EvidenceDrawer, EvidenceDrawerData } from "@/components/EvidenceDrawer";
 import { DecisionBriefModal } from "@/components/DecisionBriefModal";
 import { FirstTimeOnboarding } from "@/components/FirstTimeOnboarding";
+import { MetricExplainer, type MetricExplainerProps } from "@/components/MetricExplainer";
 import { VeloraShell } from "@/components/VeloraShell";
 import { useAuth } from "@/_core/hooks/useAuth";
 import { trpc } from "@/lib/trpc";
@@ -68,7 +69,8 @@ function MetricCard({
   note, 
   icon: Icon, 
   tone,
-  onInspect
+  onInspect,
+  explainer,
 }: { 
   label: string; 
   value: string; 
@@ -76,6 +78,7 @@ function MetricCard({
   icon: typeof UsersRound; 
   tone: "violet" | "mint" | "orchid" | "coral" | "rose" | "amber";
   onInspect?: () => void;
+  explainer?: MetricExplainerProps;
 }) {
   const colors = { 
     violet: { bg: "#edf0ff", fg: "#3858df" }, 
@@ -88,20 +91,22 @@ function MetricCard({
   
   return (
     <article className="metric-card" style={{ cursor: onInspect ? "pointer" : "default" }} onClick={onInspect}>
-      <div className="metric-heading">
-        <span className="metric-glyph" style={{ background: colors.bg, color: colors.fg }}>
-          <Icon />
+      <div className="metric-heading" style={{ display: "flex", alignItems: "center", justifyContent: "space-between", width: "100%" }}>
+        <span style={{ display: "inline-flex", alignItems: "center", gap: "8px" }}>
+          <span className="metric-glyph" style={{ background: colors.bg, color: colors.fg }}>
+            <Icon />
+          </span>
+          {label}
         </span>
-        {label}
+        {explainer && <MetricExplainer {...explainer} />}
       </div>
       <div className="metric-value">{value}</div>
       <div className="metric-trend neutral" style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
         <span>
-          <Activity style={{ display: "inline", width: 12, height: 12, marginRight: 4 }} />
-          <strong>Calculated</strong> {note}
+          {note}
         </span>
         {onInspect && (
-          <span style={{ fontSize: "10px", color: "#6246ea", fontWeight: 700 }}>Inspect contract</span>
+          <span style={{ fontSize: "10px", color: "#6246ea", fontWeight: 700 }}>How it&apos;s measured</span>
         )}
       </div>
     </article>
@@ -189,9 +194,14 @@ export default function Home() {
     });
   };
 
+  const hasChurn = analytics?.churnRate !== null && analytics?.churnRate !== undefined;
+  const retentionRate = hasChurn ? Math.max(0, 100 - (analytics?.churnRate ?? 0)) : null;
+  const hasMrr = analytics?.monthlyRecurringRevenue !== null && analytics?.monthlyRecurringRevenue !== undefined && analytics.monthlyRecurringRevenue > 0;
+  const avgCustomerValue = analytics?.averageMrrPerCustomer ?? ((analytics?.totalRevenue && analytics?.totalCustomers) ? analytics.totalRevenue / analytics.totalCustomers : null);
+
   return (
-    <VeloraShell title="Overview" subtitle="Customer Intelligence & Executive Decision Support">
-      <section className="workspace" aria-label="Executive decision platform">
+    <VeloraShell title="Overview" subtitle="Clear answers about your customers and what to do next">
+      <section className="workspace" aria-label="Executive customer summary">
         {!active && !analyticsQuery.isLoading ? (
           <FirstTimeOnboarding onOpenUploadDialog={handleOpenUpload} />
         ) : (
@@ -202,7 +212,7 @@ export default function Home() {
                 <div style={{ display: "flex", alignItems: "center", gap: "10px", flexWrap: "wrap", marginBottom: "4px" }}>
                   <span className="decision-signal-badge">
                     <Sparkles style={{ width: 12, height: 12 }} />
-                    30-Second Executive Signal
+                    Executive Summary
                   </span>
                   <span style={{ 
                     fontSize: "10px", 
@@ -212,25 +222,25 @@ export default function Home() {
                     color: brief?.summary.evidenceStrength === "High" ? "#15803d" : "#92400e",
                     fontWeight: 800 
                   }}>
-                    Evidence Quality: {brief?.summary.evidenceStrength ?? "High"}
+                    Data Support: {brief?.summary.evidenceStrength ?? "Strong"}
                   </span>
                   <span style={{ fontSize: "11px", color: "#64748b" }}>
-                    Active Source: <strong>{active?.dataset.name}</strong> ({active?.dataset.rowCount.toLocaleString()} records)
+                    Active Data: <strong>{active?.dataset.name}</strong> ({active?.dataset.rowCount.toLocaleString()} records)
                   </span>
                 </div>
                 <h1 className="decision-signal-title">
-                  {brief?.summary.statusHeadline ?? "Analyzing customer portfolio..."}
+                  {brief?.summary.statusHeadline ?? "Reviewing your customer data..."}
                 </h1>
                 <p className="decision-signal-sub">
-                  {analytics?.churnRate !== null && analytics?.churnRate !== undefined ? (
+                  {hasChurn ? (
                     <>
-                      Attrition is concentrated in <strong>{brief?.summary.primaryProblemConcentration || "identified risk cohorts"}</strong>. 
-                      Every conclusion below is grounded in confirmed dataset evidence, evaluated across 7 dimensions, and screened through the 9-point finding eligibility gate.
+                      Most customer losses are happening in <strong>{brief?.summary.primaryProblemConcentration || "specific customer groups"}</strong>. 
+                      Every insight below is checked directly against the records you uploaded.
                     </>
                   ) : (
                     <>
-                      Commercial portfolio profile across <strong>{analytics?.segments?.length ?? 0} active segments</strong>.
-                      Dataset operates in commercial &amp; sales analytics mode. Every metric is computed deterministically from active records without churn bias.
+                      Showing commercial activity across <strong>{analytics?.segments?.length ?? 0} customer groups</strong>.
+                      Your file does not track cancellations, so Velora focuses on sales, customer value, and group comparisons instead.
                     </>
                   )}
                 </p>
@@ -238,95 +248,151 @@ export default function Home() {
               <div style={{ display: "flex", gap: "8px", flexShrink: 0, flexWrap: "wrap" }}>
                 <button className="control-button primary" onClick={() => setBriefOpen(true)}>
                   <FileText style={{ width: 14, height: 14 }} />
-                  Decision Brief
+                  1-Page Summary
                 </button>
                 <button className="control-button" onClick={() => setUploadOpen(true)}>
                   <FileUp style={{ width: 14, height: 14 }} />
-                  Replace Dataset
+                  Switch Dataset
                 </button>
               </div>
             </div>
 
-            {/* Executive Signal KPI Grid (6 Canonical Cards - Adaptive for Churn vs Commercial Data) */}
-            <section className="kpi-grid" aria-label="Key performance indicators">
+            {/* Executive Signal KPI Grid (Adaptive for Churn vs Commercial Data) */}
+            <section className="kpi-grid" aria-label="Key business numbers">
               <MetricCard 
-                label="Customer Portfolio" 
+                label="Total Customers" 
                 value={formatCount(analytics?.totalCustomers)} 
-                note="Confirmed accounts" 
+                note="Customers in your uploaded file" 
                 icon={UsersRound} 
                 tone="violet"
                 onInspect={() => inspectMetric("totalCustomers")}
+                explainer={{
+                  title: "Total Customers",
+                  whatItMeans: "The total number of distinct customers found in your uploaded dataset.",
+                  whyItMatters: "Establishes the full size of your customer base so you know how many people each finding affects.",
+                  howCalculated: "Counted by matching unique Customer IDs in your active file.",
+                  period: `All ${formatCount(active?.dataset.rowCount)} uploaded records`,
+                }}
               />
-              {analytics?.churnRate !== null && analytics?.churnRate !== undefined ? (
-                <MetricCard 
-                  label="Baseline Churn Rate" 
-                  value={formatPercent(analytics?.churnRate)} 
-                  note="Portfolio baseline rate" 
-                  icon={ShieldAlert} 
-                  tone="rose"
-                  onInspect={() => inspectMetric("observedChurnRate")}
-                />
+              {hasChurn ? (
+                <>
+                  <MetricCard 
+                    label="Customers Who Left" 
+                    value={formatPercent(analytics?.churnRate)} 
+                    note={`${formatCount(analytics?.churnedCustomers)} customers left`} 
+                    icon={ShieldAlert} 
+                    tone="rose"
+                    onInspect={() => inspectMetric("observedChurnRate")}
+                    explainer={{
+                      title: "Customers Who Left",
+                      whatItMeans: "The share of customers in your dataset who stopped buying or cancelled.",
+                      whyItMatters: "A high rate shows where you are losing existing customers rather than growing.",
+                      howCalculated: "Divided the number of customers marked as left by your total customer count.",
+                      takeaway: "Compare individual customer groups below to see where losses are concentrated.",
+                    }}
+                  />
+                  <MetricCard 
+                    label="Customer Retention" 
+                    value={formatPercent(retentionRate)} 
+                    note={`${formatCount((analytics?.totalCustomers ?? 0) - (analytics?.churnedCustomers ?? 0))} active customers`} 
+                    icon={CheckCircle2} 
+                    tone="mint"
+                    explainer={{
+                      title: "Customer Retention",
+                      whatItMeans: "The percentage of customers who stayed active in your business.",
+                      whyItMatters: "Keeping existing customers is typically far less expensive than winning new ones.",
+                      howCalculated: "100% minus the share of customers who left.",
+                    }}
+                  />
+                </>
               ) : (
                 <MetricCard 
-                  label="Total Commercial Revenue" 
+                  label="Total Recorded Revenue" 
                   value={formatExecutiveCurrency(analytics?.totalRevenue ?? analytics?.historicalRecordedCharges)} 
-                  note="Aggregate recorded billing" 
+                  note="Total sales recorded in file" 
                   icon={DollarSign} 
                   tone="mint"
                   onInspect={() => inspectMetric("totalRevenue")}
+                  explainer={{
+                    title: "Total Recorded Revenue",
+                    whatItMeans: "The combined dollar value of all purchases or charges found in your dataset.",
+                    whyItMatters: "Shows the overall commercial value represented by the customers in this file.",
+                    howCalculated: "Added up the mapped spend or revenue column across all confirmed customers.",
+                  }}
                 />
               )}
-              <MetricCard 
-                label="Monthly Recurring Revenue" 
-                value={formatExecutiveCurrency(analytics?.monthlyRecurringRevenue)} 
-                note="Monthly recurring run-rate" 
-                icon={DollarSign} 
-                tone="mint"
-                onInspect={() => inspectMetric("monthlyRecurringRevenue")}
-              />
-              <MetricCard 
-                label="Annualized ARR" 
-                value={formatExecutiveCurrency(analytics?.annualizedRecurringRevenue)} 
-                note="12x monthly run-rate" 
-                icon={Activity} 
-                tone="orchid"
-                onInspect={() => inspectMetric("annualizedRecurringRevenue")}
-              />
-              {analytics?.churnRate !== null && analytics?.churnRate !== undefined ? (
+
+              {hasMrr ? (
                 <MetricCard 
-                  label="Historical Recorded Charges" 
+                  label="Monthly Revenue" 
+                  value={formatExecutiveCurrency(analytics?.monthlyRecurringRevenue)} 
+                  note="Total recurring monthly billing" 
+                  icon={DollarSign} 
+                  tone="orchid"
+                  onInspect={() => inspectMetric("monthlyRecurringRevenue")}
+                  explainer={{
+                    title: "Monthly Revenue",
+                    whatItMeans: "The combined monthly amount billed across customers in your dataset.",
+                    whyItMatters: "Helps estimate how much revenue is at stake when high-spend groups leave.",
+                    howCalculated: "Summed the monthly charge field across customer accounts.",
+                  }}
+                />
+              ) : null}
+
+              {hasChurn && (analytics?.historicalRecordedCharges ?? analytics?.totalRevenue) ? (
+                <MetricCard 
+                  label="Total Recorded Revenue" 
                   value={formatExecutiveCurrency(analytics?.historicalRecordedCharges ?? analytics?.totalRevenue)} 
-                  note="Cumulative recorded billing" 
+                  note="Cumulative customer spend" 
                   icon={CreditCard} 
                   tone="amber"
                   onInspect={() => inspectMetric("totalRecordedCharges")}
+                  explainer={{
+                    title: "Total Recorded Revenue",
+                    whatItMeans: "The total historical spend recorded across your customers.",
+                    whyItMatters: "Highlights overall customer value when deciding how much to invest in retention.",
+                    howCalculated: "Summed the total charges column across all customer records.",
+                  }}
                 />
               ) : (
                 <MetricCard 
-                  label="Active Categories / Cohorts" 
+                  label="Customer Groups" 
                   value={formatCount(analytics?.segments?.length)} 
-                  note="Categorical partitions" 
+                  note={`Grouped by ${analytics?.groupingDimension ?? "Category"}`} 
                   icon={Layers} 
                   tone="amber"
+                  explainer={{
+                    title: "Customer Groups",
+                    whatItMeans: "Distinct categories of customers discovered in your dataset (such as plan, region, or job).",
+                    whyItMatters: "Breaking your customers into clear groups reveals where revenue comes from or where attention is needed.",
+                    howCalculated: `Grouped customers using the '${analytics?.groupingDimension ?? "Segment"}' column.`,
+                  }}
                 />
               )}
+
               <MetricCard 
                 label="Average Value / Customer" 
-                value={formatExecutiveCurrency(analytics?.averageMrrPerCustomer ?? ((analytics?.totalRevenue && analytics?.totalCustomers) ? analytics.totalRevenue / analytics.totalCustomers : null), true)} 
-                note="Per active customer entity" 
+                value={formatExecutiveCurrency(avgCustomerValue, hasMrr && Boolean(analytics?.averageMrrPerCustomer))} 
+                note={avgCustomerValue !== null ? "Average per customer" : "No spend column in file"} 
                 icon={Target} 
                 tone="coral"
                 onInspect={() => inspectMetric("averageMrrPerCustomer")}
+                explainer={{
+                  title: "Average Value per Customer",
+                  whatItMeans: "The typical revenue or spend associated with a single customer.",
+                  whyItMatters: "Gives a quick benchmark for how much an average customer relationship is worth.",
+                  howCalculated: "Divided total recorded spend by the number of customers.",
+                }}
               />
             </section>
 
-            {/* Section 1: What Matters Most (Top 3 Priority Findings evaluated via 7 dimensions) */}
+            {/* Section 1: What Matters Most */}
             <section className="workspace-surface" style={{ marginTop: "16px" }}>
               <div className="workspace-heading">
                 <div>
-                  <span className="eyebrow">DECISION CENTER</span>
-                  <h2>What Matters Most: Top 3 Priority Findings</h2>
-                  <p>Screened through the 9-Point Finding Eligibility Gate and evaluated across 7 dimensions: Population, Outcome Gap, Value Exposure, Evidence Strength, Problem Concentration, Actionability, and Stability.</p>
+                  <span className="eyebrow">PRIORITY DISCOVERIES</span>
+                  <h2>What Matters Most Right Now</h2>
+                  <p>The biggest patterns discovered in your customer data, ranked by customer impact and supported by your numbers.</p>
                 </div>
               </div>
 
@@ -353,18 +419,7 @@ export default function Home() {
                                 background: "#0f172a", 
                                 color: "#ffffff" 
                               }}>
-                                RANK #{finding.rank}
-                              </span>
-                              <span style={{ 
-                                fontSize: "10px", 
-                                fontWeight: 800, 
-                                padding: "2px 8px", 
-                                borderRadius: "4px", 
-                                background: "#e0e7ff",
-                                color: "#4338ca",
-                                letterSpacing: "0.02em"
-                              }}>
-                                {finding.verification_badge || "ASSOCIATION VERIFIED"}
+                                Key Finding #{finding.rank}
                               </span>
                               <span style={{ 
                                 fontSize: "10px", 
@@ -374,112 +429,72 @@ export default function Home() {
                                 background: isElevated ? "#fee2e2" : "#e0e7ff",
                                 color: isElevated ? "#dc2626" : "#4338ca"
                               }}>
-                                {finding.priorityTier || finding.decisionState}
+                                {isElevated ? "Needs Attention" : "Notable Pattern"}
                               </span>
                             </div>
-                            <span style={{ fontSize: "10px", color: "#64748b", fontWeight: 700 }}>
-                              {finding.dimensions?.actionability?.classification || "Operational"} Action
-                            </span>
+                            <MetricExplainer
+                              title="How this finding was checked"
+                              whatItMeans="Velora compares this customer group against your overall customer average to see if the difference is meaningful."
+                              whyItMatters="Focuses your time on real customer patterns rather than small random fluctuations."
+                              howCalculated="Checked group size, revenue impact, and how consistently the difference holds across your file."
+                            />
                           </div>
 
                           <h3 className="finding-headline" style={{ marginTop: "10px" }}>
                             {finding.headline}
                           </h3>
 
-                          {/* 7-Dimension Stats Matrix */}
+                          {/* Plain Business Numbers Matrix */}
                           <div className="finding-stats-row" style={{ marginTop: "10px" }}>
                             <div className="finding-stat-item">
                               <strong>{formatCount(finding.population)}</strong>
-                              <span>Cohort Size ({finding.populationShare?.toFixed(1)}%)</span>
+                              <span>Customers ({finding.populationShare?.toFixed(1)}%)</span>
                             </div>
                             <div className="finding-stat-item">
                               <strong style={{ color: isElevated ? "#dc2626" : "#16a34a" }}>
                                 {formatPercent(finding.observedChurnRate)}
                               </strong>
-                              <span>{isElevated ? `+${absDelta.toFixed(2)} pp gap` : `-${absDelta.toFixed(2)} pp gap`}</span>
-                            </div>
-                            <div className="finding-stat-item">
-                              <strong style={{ color: (finding.relativeRisk ?? 1) >= 1.15 ? "#dc2626" : "#16a34a" }}>
-                                {finding.relativeRisk ? `${finding.relativeRisk.toFixed(3)}x` : "—"}
-                              </strong>
-                              <span>Relative Risk</span>
+                              <span>{isElevated ? `${absDelta.toFixed(1)}% higher` : `${absDelta.toFixed(1)}% lower`}</span>
                             </div>
                             {concentration !== undefined && concentration !== null && (
                               <div className="finding-stat-item">
                                 <strong style={{ color: "#0f172a" }}>
                                   {concentration.toFixed(1)}%
                                 </strong>
-                                <span>Total Churn Share</span>
+                                <span>Share of Total Losses</span>
                               </div>
                             )}
                           </div>
 
-                          {/* 5 MANDATORY EXECUTIVE SECTIONS */}
-                          {/* 1. What Happened */}
+                          {/* Level 1 Plain Business Sections */}
                           <div className="finding-section-block" style={{ marginTop: "12px" }}>
                             <h4 style={{ fontSize: "11px", fontWeight: 800, textTransform: "uppercase", color: "#0f172a", marginBottom: "4px" }}>
-                              1. What Happened
+                              What happened?
                             </h4>
-                            <p style={{ margin: 0, fontSize: "11.5px", color: "#334155", lineHeight: 1.45 }}>
-                              {sections?.what_happened || `${finding.population?.toLocaleString()} accounts in ${finding.cohort} exhibit an observed churn rate of ${finding.observedChurnRate?.toFixed(2)}%.`}
+                            <p style={{ margin: 0, fontSize: "12px", color: "#334155", lineHeight: 1.5 }}>
+                              {sections?.what_happened || `${finding.population?.toLocaleString()} customers in ${finding.cohort} have a ${finding.observedChurnRate?.toFixed(1)}% loss rate.`}
                             </p>
                           </div>
 
-                          {/* 2. Why It Matters */}
                           <div className="finding-section-block" style={{ marginTop: "8px" }}>
                             <h4 style={{ fontSize: "11px", fontWeight: 800, textTransform: "uppercase", color: "#0f172a", marginBottom: "4px" }}>
-                              2. Why It Matters
+                              Why does it matter?
                             </h4>
-                            <p style={{ margin: 0, fontSize: "11.5px", color: "#334155", lineHeight: 1.45 }}>
+                            <p style={{ margin: 0, fontSize: "12px", color: "#334155", lineHeight: 1.5 }}>
                               {sections?.why_it_matters || finding.businessImplication}
                             </p>
                           </div>
 
-                          {/* 3. What the Data Supports */}
-                          <div className="finding-section-block" style={{ marginTop: "8px" }}>
-                            <h4 style={{ fontSize: "11px", fontWeight: 800, textTransform: "uppercase", color: "#15803d", marginBottom: "4px" }}>
-                              3. What the Data Supports
-                            </h4>
-                            <ul style={{ margin: 0, paddingLeft: "16px", fontSize: "11px", color: "#166534", lineHeight: 1.45 }}>
-                              {(sections?.what_the_data_supports && sections.what_the_data_supports.length > 0
-                                ? sections.what_the_data_supports
-                                : contract?.what_is_known && contract.what_is_known.length > 0
-                                ? contract.what_is_known
-                                : [finding.businessImplication]
-                              ).map((item: string, idx: number) => (
-                                <li key={idx}>{item}</li>
-                              ))}
-                            </ul>
-                          </div>
-
-                          {/* 4. What the Data Does NOT Establish */}
-                          <div className="finding-section-block" style={{ marginTop: "8px", background: "#fffaf0", borderLeft: "3px solid #d97706", padding: "8px 10px", borderRadius: "4px" }}>
-                            <h4 style={{ fontSize: "11px", fontWeight: 800, textTransform: "uppercase", color: "#92400e", marginBottom: "4px" }}>
-                              4. What the Data Does NOT Establish
-                            </h4>
-                            <ul style={{ margin: 0, paddingLeft: "16px", fontSize: "11px", color: "#78350f", lineHeight: 1.45 }}>
-                              {(sections?.what_the_data_does_not_establish && sections.what_the_data_does_not_establish.length > 0
-                                ? sections.what_the_data_does_not_establish
-                                : contract?.what_is_not_known && contract.what_is_not_known.length > 0
-                                ? contract.what_is_not_known
-                                : ["Does not establish causal mechanism without a randomized holdout trial."]
-                              ).map((item: string, idx: number) => (
-                                <li key={idx}>{item}</li>
-                              ))}
-                            </ul>
-                          </div>
-
-                          {/* 5. What Should Happen Next */}
                           <div className="finding-section-block" style={{ marginTop: "8px" }}>
                             <h4 style={{ fontSize: "11px", fontWeight: 800, textTransform: "uppercase", color: "#4338ca", marginBottom: "4px" }}>
-                              5. What Should Happen Next
+                              What should I do?
                             </h4>
-                            <p style={{ margin: 0, fontSize: "11.5px", color: "#312e81", lineHeight: 1.45, fontWeight: 500 }}>
+                            <p style={{ margin: 0, fontSize: "12px", color: "#312e81", lineHeight: 1.5, fontWeight: 500 }}>
                               {sections?.what_should_happen_next || finding.recommendedAction}
                             </p>
                           </div>
 
-                          {/* Collapsible Analytical Details Accordion */}
+                          {/* Level 2 & 3 Progressive Disclosure Accordion */}
                           <div style={{ marginTop: "12px", borderTop: "1px solid #f1f5f9", paddingTop: "8px" }}>
                             <button
                               type="button"
@@ -500,49 +515,47 @@ export default function Home() {
                             >
                               <span style={{ display: "inline-flex", alignItems: "center", gap: "4px" }}>
                                 <Activity style={{ width: 12, height: 12 }} />
-                                Analytical Details &amp; Statistical Audit
+                                Supporting Evidence &amp; Technical Details
                               </span>
                               {isDetailsOpen ? <ChevronUp style={{ width: 14, height: 14 }} /> : <ChevronDown style={{ width: 14, height: 14 }} />}
                             </button>
 
                             {isDetailsOpen && (
-                              <div style={{ marginTop: "8px", background: "#f8fafc", padding: "10px 12px", borderRadius: "6px", fontSize: "11px", color: "#334155", border: "1px solid #e2e8f0", display: "grid", gap: "6px" }}>
+                              <div style={{ marginTop: "8px", background: "#f8fafc", padding: "10px 12px", borderRadius: "6px", fontSize: "11px", color: "#334155", border: "1px solid #e2e8f0", display: "grid", gap: "8px" }}>
                                 <div>
-                                  <strong>Statistical Method: </strong>
-                                  <span>{contract?.statistical_method || "Chi-Square test with Yates' continuity correction"}</span>
+                                  <strong style={{ color: "#15803d" }}>What the data shows:</strong>
+                                  <ul style={{ margin: "2px 0 0", paddingLeft: "16px", color: "#166534", lineHeight: 1.45 }}>
+                                    {(sections?.what_the_data_supports && sections.what_the_data_supports.length > 0
+                                      ? sections.what_the_data_supports
+                                      : contract?.what_is_known && contract.what_is_known.length > 0
+                                      ? contract.what_is_known
+                                      : [finding.businessImplication]
+                                    ).map((item: string, idx: number) => (
+                                      <li key={idx}>{item}</li>
+                                    ))}
+                                  </ul>
                                 </div>
-                                <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "6px" }}>
+                                <div style={{ background: "#fffaf0", borderLeft: "3px solid #d97706", padding: "6px 8px", borderRadius: "4px" }}>
+                                  <strong style={{ color: "#92400e" }}>What the data cannot prove yet:</strong>
+                                  <ul style={{ margin: "2px 0 0", paddingLeft: "16px", color: "#78350f", lineHeight: 1.45 }}>
+                                    {(sections?.what_the_data_does_not_establish && sections.what_the_data_does_not_establish.length > 0
+                                      ? sections.what_the_data_does_not_establish
+                                      : contract?.what_is_not_known && contract.what_is_not_known.length > 0
+                                      ? contract.what_is_not_known
+                                      : ["Shows a clear pattern in this group, though a follow-up test is needed to prove cause and effect."]
+                                    ).map((item: string, idx: number) => (
+                                      <li key={idx}>{item}</li>
+                                    ))}
+                                  </ul>
+                                </div>
+                                <div style={{ borderTop: "1px solid #e2e8f0", paddingTop: "6px", display: "grid", gap: "4px", color: "#64748b", fontSize: "10.5px" }}>
+                                  <div><strong>Technical Method (Level 3):</strong> {contract?.statistical_method || "Chi-Square comparison against portfolio average"}</div>
                                   <div>
-                                    <strong>Raw p-value: </strong>
-                                    <span>{contract?.p_value !== null && contract?.p_value !== undefined ? (typeof contract.p_value === "number" ? contract.p_value.toExponential(3) : contract.p_value) : "< 0.001"}</span>
+                                    <strong>Relative likelihood:</strong> {finding.relativeRisk ? `${finding.relativeRisk.toFixed(2)}x portfolio rate` : "—"} ·{" "}
+                                    <strong>p-value:</strong> {contract?.p_value !== null && contract?.p_value !== undefined ? (typeof contract.p_value === "number" ? contract.p_value.toExponential(2) : contract.p_value) : "< 0.001"}
                                   </div>
-                                  <div>
-                                    <strong>FDR q-value: </strong>
-                                    <span>{finding.dimensions?.evidence_strength?.fdr_q_value !== null && finding.dimensions?.evidence_strength?.fdr_q_value !== undefined ? (typeof finding.dimensions.evidence_strength.fdr_q_value === "number" ? finding.dimensions.evidence_strength.fdr_q_value.toExponential(3) : finding.dimensions.evidence_strength.fdr_q_value) : "< 0.001"}</span>
-                                  </div>
+                                  <div><strong>Source Columns:</strong> <code>{(contract?.source_columns || [analytics?.groupingDimension || "Group", "Status"]).join(", ")}</code></div>
                                 </div>
-                                <div>
-                                  <strong>95% Confidence Interval: </strong>
-                                  <span>{contract?.confidence_interval ? `[${contract.confidence_interval.lower}%, ${contract.confidence_interval.upper}%]` : "Wald interval verified"}</span>
-                                </div>
-                                <div>
-                                  <strong>Source Columns: </strong>
-                                  <code>{(contract?.source_columns || [analytics?.groupingDimension || "Contract", "Churn"]).join(", ")}</code>
-                                </div>
-                                <div>
-                                  <strong>Data Lineage: </strong>
-                                  <span style={{ color: "#64748b" }}>{contract?.lineage || `Active Dataset: ${active?.dataset?.name} (Confirmed rows)`}</span>
-                                </div>
-                                {contract?.limitations && contract.limitations.length > 0 && (
-                                  <div>
-                                    <strong>Methodological Limitations: </strong>
-                                    <ul style={{ margin: "2px 0 0", paddingLeft: "14px", color: "#64748b", fontSize: "10px" }}>
-                                      {contract.limitations.map((lim: string, idx: number) => (
-                                        <li key={idx}>{lim}</li>
-                                      ))}
-                                    </ul>
-                                  </div>
-                                )}
                               </div>
                             )}
                           </div>
@@ -556,22 +569,22 @@ export default function Home() {
                               onClick={() => setLocation(`/investigate?id=${encodeURIComponent(finding.id)}`)}
                             >
                               <ShieldCheck style={{ width: 12, height: 12, display: "inline", marginRight: 4 }} />
-                              Investigate 10 Sections
+                              Investigate Further
                             </button>
                             <button 
                               className="text-action"
                               style={{ fontSize: "11px", color: "#64748b" }}
                               onClick={() => inspectFinding(finding)}
                             >
-                              Quick Gate Audit
+                              Show Evidence
                             </button>
                           </div>
                           <button 
                             className="control-button primary"
                             style={{ padding: "4px 10px", fontSize: "11px" }}
-                            onClick={() => handleStageAction(`Intervene in ${finding.cohort}`, finding.cohort, finding.id)}
+                            onClick={() => handleStageAction(`Follow up with ${finding.cohort}`, finding.cohort, finding.id)}
                           >
-                            Stage Action <ArrowRight style={{ width: 12, height: 12, display: "inline" }} />
+                            Plan Action <ArrowRight style={{ width: 12, height: 12, display: "inline" }} />
                           </button>
                         </div>
                       </article>
@@ -580,21 +593,27 @@ export default function Home() {
                 </div>
               ) : (
                 <div style={{ padding: "24px", textAlign: "center", color: "#64748b" }}>
-                  No concentrated cohort variations breached the 9-point finding eligibility gate.
+                  {hasChurn
+                    ? "No single customer group stands out with unusually high customer losses."
+                    : "Explore your customer groups below to see where revenue and customer activity are concentrated."}
                 </div>
               )}
             </section>
 
-            {/* Section 2: Cohort Concentration Analysis */}
+            {/* Section 2: Customer Groups Comparison */}
             <section className="workspace-surface" style={{ marginTop: "16px" }}>
               <div className="workspace-heading">
                 <div>
-                  <span className="eyebrow">COHORT CONCENTRATION</span>
-                  <h2>Where the Business Problem is Concentrated</h2>
-                  <p>Comparing observed churn across cohorts mapped to <strong>{analytics?.groupingDimension ?? "Customer Dimension"}</strong> against the {formatPercent(analytics?.churnRate)} portfolio baseline.</p>
+                  <span className="eyebrow">CUSTOMER GROUPS</span>
+                  <h2>{hasChurn ? "Where Customer Losses Are Happening" : "How Your Customers Break Down by Group"}</h2>
+                  <p>
+                    {hasChurn
+                      ? `Comparing customer groups by ${analytics?.groupingDimension ?? "Category"} against your ${formatPercent(analytics?.churnRate)} average.`
+                      : `Comparing customer counts and recorded revenue across groups by ${analytics?.groupingDimension ?? "Category"}.`}
+                  </p>
                 </div>
                 <button className="control-button" onClick={() => setLocation("/segments")}>
-                  Full Segments Workbench <ArrowRight />
+                  Explore All Groups <ArrowRight />
                 </button>
               </div>
 
@@ -603,59 +622,75 @@ export default function Home() {
                   <table className="workspace-table">
                     <thead>
                       <tr>
-                        <th>Cohort</th>
-                        <th>Population</th>
-                        <th>Observed Churn Rate</th>
-                        <th>Absolute Gap</th>
-                        <th>Relative Risk</th>
-                        <th>Total Churn Share</th>
-                        <th>Recorded Charges</th>
-                        <th>Action</th>
+                        <th>Customer Group</th>
+                        <th>Customers</th>
+                        {hasChurn ? (
+                          <>
+                            <th>Share Who Left</th>
+                            <th>vs. Average</th>
+                            <th>Share of All Losses</th>
+                          </>
+                        ) : (
+                          <>
+                            <th>Share of Revenue</th>
+                            <th>Avg. per Customer</th>
+                          </>
+                        )}
+                        <th>Total Revenue</th>
+                        <th>Next Step</th>
                       </tr>
                     </thead>
                     <tbody>
                       {segments.map((seg: any) => {
-                        const isElevated = (seg.churnRate ?? 0) > (analytics?.churnRate ?? 0);
+                        const isElevated = hasChurn && (seg.churnRate ?? 0) > (analytics?.churnRate ?? 0);
                         const absDelta = Math.abs(seg.churnRateDelta ?? 0);
+                        const revShare = analytics?.totalRevenue && seg.revenue ? (seg.revenue / analytics.totalRevenue) * 100 : null;
+                        const avgPerCust = seg.customers && seg.revenue ? seg.revenue / seg.customers : null;
 
                         return (
                           <tr key={seg.name}>
                             <td>
                               <strong>{seg.name}</strong>
-                              <span>{analytics?.groupingDimension ?? "Dimension"}</span>
+                              <span>{analytics?.groupingDimension ?? "Group"}</span>
                             </td>
                             <td>
                               <strong>{formatCount(seg.customers)}</strong>
-                              <span>{formatPercent(seg.populationShare)} of portfolio</span>
+                              <span>{formatPercent(seg.populationShare)} of customers</span>
                             </td>
-                            <td>
-                              <strong style={{ color: isElevated ? "#dc2626" : "#16a34a" }}>
-                                {formatPercent(seg.churnRate)}
-                              </strong>
-                              <span>{formatCount(seg.churnedCustomers)} accounts</span>
-                            </td>
-                            <td>
-                              <span style={{ fontWeight: 700, color: isElevated ? "#dc2626" : "#16a34a" }}>
-                                {isElevated ? `+${absDelta.toFixed(1)} pp` : `-${absDelta.toFixed(1)} pp`}
-                              </span>
-                            </td>
-                            <td>
-                              <strong style={{ 
-                                color: (seg.relativeRisk ?? 1) >= 1.15 ? "#dc2626" : (seg.relativeRisk ?? 1) <= 0.85 ? "#16a34a" : "#475569" 
-                              }}>
-                                {seg.relativeRisk ? `${seg.relativeRisk.toFixed(3)}x` : "—"}
-                              </strong>
-                            </td>
-                            <td>
-                              <strong>{seg.churnConcentration !== null && seg.churnConcentration !== undefined ? `${seg.churnConcentration.toFixed(1)}%` : "—"}</strong>
-                            </td>
+                            {hasChurn ? (
+                              <>
+                                <td>
+                                  <strong style={{ color: isElevated ? "#dc2626" : "#16a34a" }}>
+                                    {formatPercent(seg.churnRate)}
+                                  </strong>
+                                  <span>{formatCount(seg.churnedCustomers)} left</span>
+                                </td>
+                                <td>
+                                  <span style={{ fontWeight: 700, color: isElevated ? "#dc2626" : "#16a34a" }}>
+                                    {isElevated ? `+${absDelta.toFixed(1)}% higher` : `-${absDelta.toFixed(1)}% lower`}
+                                  </span>
+                                </td>
+                                <td>
+                                  <strong>{seg.churnConcentration !== null && seg.churnConcentration !== undefined ? `${seg.churnConcentration.toFixed(1)}%` : "—"}</strong>
+                                </td>
+                              </>
+                            ) : (
+                              <>
+                                <td>
+                                  <strong>{revShare !== null ? `${revShare.toFixed(1)}%` : "—"}</strong>
+                                </td>
+                                <td>
+                                  <strong>{formatCurrency(avgPerCust)}</strong>
+                                </td>
+                              </>
+                            )}
                             <td>{formatCurrency(seg.revenue)}</td>
                             <td>
                               <button 
                                 className="row-action"
-                                onClick={() => handleStageAction(`Target ${seg.name}`, seg.name)}
+                                onClick={() => handleStageAction(`Focus on ${seg.name}`, seg.name)}
                               >
-                                Stage <ArrowRight />
+                                Plan Action <ArrowRight />
                               </button>
                             </td>
                           </tr>
@@ -666,21 +701,21 @@ export default function Home() {
                 </div>
               ) : (
                 <div style={{ padding: "20px", color: "#64748b" }}>
-                  Map a categorical column in Dataset Setup to compute cohort concentration.
+                  No grouping column was matched for this dataset. You can review or adjust column matches in Data &amp; Integrations.
                 </div>
               )}
             </section>
 
-            {/* Section 3: Management Actions & Hypotheses */}
+            {/* Section 3: Recommended Actions */}
             <section className="workspace-surface" style={{ marginTop: "16px" }}>
               <div className="workspace-heading">
                 <div>
-                  <span className="eyebrow">DECISION EXECUTION</span>
-                  <h2>Top 3 Structured Management Actions</h2>
-                  <p>Prescriptive interventions featuring formal hypotheses, action classifications (Experimental A/B vs Operational), and post-action measurement windows.</p>
+                  <span className="eyebrow">RECOMMENDED NEXT STEPS</span>
+                  <h2>Practical Actions Based on Your Data</h2>
+                  <p>Clear steps you can take right now, along with how to measure whether each action helped.</p>
                 </div>
                 <button className="control-button primary" onClick={() => setLocation("/campaigns")}>
-                  <Target />Actions Workbench
+                  <Target />View Action Plan
                 </button>
               </div>
 
@@ -691,7 +726,7 @@ export default function Home() {
                       <div>
                         <div className="action-card-header">
                           <span style={{ fontSize: "11px", fontWeight: 800, color: "#64748b" }}>
-                            Cohort: <strong style={{ color: "#1e293b" }}>{action.targetCohort}</strong>
+                            Group: <strong style={{ color: "#1e293b" }}>{action.targetCohort}</strong>
                           </span>
                           <span style={{ 
                             fontSize: "10px", 
@@ -701,7 +736,7 @@ export default function Home() {
                             background: action.actionClassification === "Experimental" ? "#fef3c7" : "#e0f2fe", 
                             color: action.actionClassification === "Experimental" ? "#92400e" : "#0369a1" 
                           }}>
-                            {action.actionClassification}
+                            {action.actionClassification === "Experimental" ? "Small Test Group" : "Direct Action"}
                           </span>
                         </div>
 
@@ -710,16 +745,16 @@ export default function Home() {
                         </h3>
 
                         <div style={{ margin: "0 0 8px", fontSize: "11.5px", color: "#334155", background: "#f8fafc", padding: "8px 10px", borderRadius: "6px", borderLeft: "3px solid #6246ea" }}>
-                          <strong>Intervention Hypothesis: </strong>{action.interventionHypothesis}
+                          <strong>Expected Outcome: </strong>{action.interventionHypothesis}
                         </div>
 
                         <p style={{ margin: "0 0 8px", fontSize: "11px", color: "#475569" }}>
-                          <strong>Execution Protocol: </strong>{action.proposedAction}
+                          <strong>What to do: </strong>{action.proposedAction}
                         </p>
 
                         <div style={{ fontSize: "10.5px", color: "#64748b" }}>
-                          <strong>Primary Outcome Metric: </strong>{action.measurementPlan?.primaryMetric ?? action.measurement}<br />
-                          <strong>Evaluation Window: </strong>{action.measurementPlan?.evaluationWindow ?? "60-90 days"} · <strong>Guardrail: </strong>{action.measurementPlan?.guardrailMetric ?? "Gross Margin"}
+                          <strong>How to measure success: </strong>{action.measurementPlan?.primaryMetric ?? action.measurement}<br />
+                          <strong>Timeframe: </strong>{action.measurementPlan?.evaluationWindow ?? "60-90 days"}
                         </div>
                       </div>
 
@@ -729,27 +764,27 @@ export default function Home() {
                         onClick={() => handleStageAction(action.title, action.targetCohort)}
                       >
                         <Zap style={{ width: 13, height: 13 }} />
-                        Stage in Actions Workbench
+                        Start This Action
                       </button>
                     </article>
                   ))}
                 </div>
               ) : (
                 <div style={{ padding: "20px", color: "#64748b" }}>
-                  No critical intervention thresholds breached.
+                  No urgent risk actions triggered. Use the Actions workspace anytime to plan a new outreach or retention initiative.
                 </div>
               )}
             </section>
 
-            {/* Section 4: Metrics to Watch & Intelligence Boundaries */}
+            {/* Section 4: Key Numbers to Keep an Eye On & What Is Missing */}
             <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(320px, 1fr))", gap: "16px", marginTop: "16px" }}>
               {/* Metrics to Watch */}
               <section className="workspace-surface" style={{ margin: 0 }}>
                 <div className="workspace-heading">
                   <div>
-                    <span className="eyebrow">SURVEILLANCE</span>
-                    <h3 style={{ margin: 0, fontSize: "14px", fontWeight: 800 }}>Metrics to Watch</h3>
-                    <p style={{ fontSize: "11px", color: "#64748b" }}>Ongoing indicators for leadership monitoring.</p>
+                    <span className="eyebrow">ONGOING TRACKING</span>
+                    <h3 style={{ margin: 0, fontSize: "14px", fontWeight: 800 }}>Numbers to Keep an Eye On</h3>
+                    <p style={{ fontSize: "11px", color: "#64748b" }}>Important metrics to revisit when you upload fresh data.</p>
                   </div>
                 </div>
 
@@ -761,20 +796,20 @@ export default function Home() {
                         <span style={{ fontSize: "13px", fontWeight: 900, color: "#6246ea" }}>{metric.currentValue}</span>
                       </div>
                       <p style={{ margin: "2px 0 0", fontSize: "10.5px", color: "#64748b" }}>
-                        Target: {metric.targetOrBenchmark} · Cadence: {metric.cadence}
+                        Goal: {metric.targetOrBenchmark} · Check: {metric.cadence}
                       </p>
                     </div>
                   ))}
                 </div>
               </section>
 
-              {/* What We Do NOT Know Yet */}
+              {/* What Is Missing */}
               <section className="workspace-surface" style={{ margin: 0 }}>
                 <div className="workspace-heading">
                   <div>
-                    <span className="eyebrow">INTELLIGENCE BOUNDARIES</span>
-                    <h3 style={{ margin: 0, fontSize: "14px", fontWeight: 800 }}>What We Do NOT Know Yet</h3>
-                    <p style={{ fontSize: "11px", color: "#64748b" }}>Active data boundaries preventing ungrounded assumptions.</p>
+                    <span className="eyebrow">DATA LIMITATIONS</span>
+                    <h3 style={{ margin: 0, fontSize: "14px", fontWeight: 800 }}>What This Dataset Does Not Tell Us Yet</h3>
+                    <p style={{ fontSize: "11px", color: "#64748b" }}>Velora clearly shows where information is missing rather than guessing.</p>
                   </div>
                 </div>
 
@@ -784,14 +819,14 @@ export default function Home() {
                       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "2px" }}>
                         <strong style={{ fontSize: "11.5px", color: "#92400e" }}>{gap.area}</strong>
                         <span style={{ fontSize: "9.5px", fontWeight: 800, padding: "1px 6px", borderRadius: "4px", background: "#fef3c7", color: "#b45309" }}>
-                          {gap.status}
+                          Not in file
                         </span>
                       </div>
                       <p style={{ margin: "0 0 4px", fontSize: "10.5px", color: "#78350f", lineHeight: 1.4 }}>
                         {gap.businessImpact}
                       </p>
                       <small style={{ fontSize: "10px", color: "#6246ea", fontWeight: 700 }}>
-                        Unlock via: {gap.actionToEnable}
+                        How to add: {gap.actionToEnable}
                       </small>
                     </div>
                   ))}
@@ -802,10 +837,10 @@ export default function Home() {
             <footer className="statusbar" style={{ marginTop: "20px" }}>
               <span>
                 <ShieldCheck style={{ width: 14, height: 14, color: "#16a34a", display: "inline", marginRight: 6 }} />
-                Canonical Metric Layer Active · Single source of truth across all views.
+                All figures calculated directly from your uploaded dataset.
               </span>
               <span>
-                Data Status: <i className="live-dot" /> Confirmed active dataset
+                Status: <i className="live-dot" /> Connected to {active?.dataset.name}
               </span>
             </footer>
           </>

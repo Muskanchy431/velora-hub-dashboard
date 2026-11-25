@@ -92,8 +92,8 @@ export default function AlertCenter() {
   }
 
   return (
-    <VeloraShell title="Surveillance Alert Center" subtitle="Operational Anomaly Detection & Incident Management">
-      <section className="workspace" aria-label="Operational alert surveillance center">
+    <VeloraShell title="Important Changes & Alerts" subtitle="Patterns in your customer data that deserve prompt attention">
+      <section className="workspace" aria-label="Customer alerts">
         {/* Surveillance Header Notice */}
         <div style={{
           padding: "16px 20px",
@@ -110,20 +110,20 @@ export default function AlertCenter() {
           <div>
             <div style={{ display: "flex", alignItems: "center", gap: "8px", marginBottom: "4px" }}>
               <span style={{ fontSize: "10px", fontWeight: 800, padding: "2px 8px", borderRadius: "4px", background: "#f59e0b", color: "#ffffff", textTransform: "uppercase" }}>
-                SURVEILLANCE ACTIVE
+                Active Monitoring
               </span>
               <strong style={{ fontSize: "13px", color: "#92400e" }}>
-                Historical Dataset-Derived Surveillance Alerts
+                Notable Patterns Found in Your Data
               </strong>
             </div>
             <p style={{ margin: 0, fontSize: "11.5px", color: "#78350f" }}>
-              Alerts are deterministically evaluated against verified portfolio baselines. No synthetic real-time alarms are fabricated.
+              Alerts highlight meaningful customer loss or risk spikes measured directly in your uploaded file. Small everyday fluctuations are filtered out.
             </p>
           </div>
 
           <div style={{ display: "flex", gap: "10px" }}>
             <button className="control-button" onClick={() => alertsQuery.refetch()}>
-              <RefreshCw style={{ width: 12, height: 12 }} /> Refresh Scan
+              <RefreshCw style={{ width: 12, height: 12 }} /> Check Again
             </button>
           </div>
         </div>
@@ -133,66 +133,73 @@ export default function AlertCenter() {
           <article className="workspace-metric">
             <span className="workspace-metric-orbit coral" />
             <div>
-              <span className="workspace-metric-label">Active Critical Alerts</span>
+              <span className="workspace-metric-label">Urgent Alerts</span>
               <strong>{criticalCount}</strong>
-              <small>Immediate action required</small>
+              <small>High-impact customer issues</small>
             </div>
           </article>
 
           <article className="workspace-metric">
             <span className="workspace-metric-orbit amber" />
             <div>
-              <span className="workspace-metric-label">Open / Unacknowledged</span>
+              <span className="workspace-metric-label">Needs Review</span>
               <strong>{openCount}</strong>
-              <small>Pending triage</small>
+              <small>Waiting for your review</small>
             </div>
           </article>
 
           <article className="workspace-metric">
             <span className="workspace-metric-orbit violet" />
             <div>
-              <span className="workspace-metric-label">Total Surveillance Findings</span>
+              <span className="workspace-metric-label">Total Alerts Found</span>
               <strong>{alerts.length}</strong>
-              <small>Evaluated against dataset</small>
+              <small>From your active dataset</small>
             </div>
           </article>
 
           <article className="workspace-metric">
             <span className="workspace-metric-orbit mint" />
             <div>
-              <span className="workspace-metric-label">Actioned into Workspace</span>
+              <span className="workspace-metric-label">Actions Started</span>
               <strong>{actionedCount}</strong>
-              <small>Interventions staged</small>
+              <small>Moved into your Action Plan</small>
             </div>
           </article>
         </section>
 
         {/* Alert Filter Toolbar */}
         <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "12px", flexWrap: "wrap", margin: "16px 0" }}>
-          <div style={{ display: "inline-flex", background: "#f1f5f9", padding: "3px", borderRadius: "8px" }}>
-            {["ALL", "OPEN", "ACKNOWLEDGED", "INVESTIGATING", "ACTIONED", "RESOLVED"].map(st => (
+          <div style={{ display: "inline-flex", background: "#f1f5f9", padding: "3px", borderRadius: "8px", flexWrap: "wrap" }}>
+            {[
+              { id: "ALL", label: "All" },
+              { id: "OPEN", label: "Needs Review" },
+              { id: "ACKNOWLEDGED", label: "Seen" },
+              { id: "INVESTIGATING", label: "Looking Into" },
+              { id: "ACTIONED", label: "Action Planned" },
+              { id: "RESOLVED", label: "Handled" },
+            ].map(st => (
               <button
-                key={st}
-                className={`control-button ${filter === st ? "primary" : ""}`}
+                key={st.id}
+                className={`control-button ${filter === st.id ? "primary" : ""}`}
                 style={{ fontSize: "11px", padding: "4px 10px", height: "auto" }}
-                onClick={() => setFilter(st)}
+                onClick={() => setFilter(st.id)}
               >
-                {st}
+                {st.label}
               </button>
             ))}
           </div>
 
           <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
-            <span style={{ fontSize: "11px", color: "#64748b" }}>Severity:</span>
+            <span style={{ fontSize: "11px", color: "#64748b" }}>Priority:</span>
             <select
               value={severityFilter}
               onChange={(e) => setSeverityFilter(e.target.value)}
               style={{ padding: "4px 8px", borderRadius: "6px", border: "1px solid #cbd5e1", fontSize: "11.5px", background: "#ffffff" }}
             >
-              <option value="ALL">All Severities</option>
-              <option value="CRITICAL">Critical Only</option>
+              <option value="ALL">All Priorities</option>
+              <option value="CRITICAL">Urgent Only</option>
               <option value="HIGH">High Only</option>
-              <option value="MEDIUM">Medium Only</option>
+              <option value="MEDIUM">Moderate Only</option>
             </select>
           </div>
         </div>
@@ -200,7 +207,7 @@ export default function AlertCenter() {
         {/* Alert List */}
         {alertsQuery.isLoading ? (
           <div style={{ padding: "40px", textAlign: "center", color: "#64748b" }}>
-            Scanning active dataset for statistical surveillance anomalies...
+            Checking your customer data for important changes...
           </div>
         ) : filteredAlerts.length > 0 ? (
           <div style={{ display: "grid", gap: "14px" }}>
@@ -220,7 +227,7 @@ export default function AlertCenter() {
                 >
                   <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", flexWrap: "wrap", gap: "12px" }}>
                     <div style={{ flex: 1, minWidth: "300px" }}>
-                      <div style={{ display: "flex", alignItems: "center", gap: "8px", marginBottom: "6px" }}>
+                      <div style={{ display: "flex", alignItems: "center", gap: "8px", marginBottom: "6px", flexWrap: "wrap" }}>
                         <span style={{
                           fontSize: "10px",
                           fontWeight: 800,
@@ -229,7 +236,7 @@ export default function AlertCenter() {
                           background: isCrit ? "#fee2e2" : isHigh ? "#ffedd5" : "#e0f2fe",
                           color: isCrit ? "#dc2626" : isHigh ? "#c2410c" : "#0369a1",
                         }}>
-                          {alert.severity} SEVERITY
+                          {isCrit ? "URGENT" : isHigh ? "HIGH PRIORITY" : "NOTABLE"}
                         </span>
                         <span style={{
                           fontSize: "10px",
@@ -239,21 +246,10 @@ export default function AlertCenter() {
                           background: alert.status === "ACTIONED" ? "#dcfce7" : alert.status === "RESOLVED" ? "#f1f5f9" : "#fef3c7",
                           color: alert.status === "ACTIONED" ? "#15803d" : alert.status === "RESOLVED" ? "#475569" : "#92400e",
                         }}>
-                          STATUS: {alert.status}
-                        </span>
-                        <span style={{
-                          fontSize: "9.5px",
-                          fontWeight: 800,
-                          padding: "2px 8px",
-                          borderRadius: "4px",
-                          background: "#f1f5f9",
-                          color: "#475569",
-                          border: "1px solid #cbd5e1",
-                        }}>
-                          HISTORICAL DATA-DERIVED ALERT
+                          {alert.status === "ACTIONED" ? "ACTION PLANNED" : alert.status === "OPEN" ? "NEEDS REVIEW" : alert.status}
                         </span>
                         <span style={{ fontSize: "11px", color: "#64748b" }}>
-                          Cohort: <strong>{alert.cohort}</strong>
+                          Group: <strong>{alert.cohort}</strong>
                         </span>
                       </div>
 
@@ -261,19 +257,22 @@ export default function AlertCenter() {
                         {alert.headline}
                       </h3>
 
-                      <p style={{ margin: "0 0 10px", fontSize: "12px", color: "#334155", lineHeight: 1.45 }}>
-                        <strong>Trigger Condition: </strong>{alert.trigger}
+                      <p style={{ margin: "0 0 8px", fontSize: "12px", color: "#334155", lineHeight: 1.5 }}>
+                        <strong>What happened: </strong>{alert.trigger}
+                      </p>
+
+                      <p style={{ margin: "0 0 10px", fontSize: "12px", color: "#475569", lineHeight: 1.5 }}>
+                        <strong>Why it matters: </strong>{alert.businessImplication}
                       </p>
 
                       <div style={{ display: "flex", gap: "16px", fontSize: "11px", color: "#475569", flexWrap: "wrap", marginBottom: "10px" }}>
-                        <span>Affected Population: <strong>{formatCount(alert.affectedCustomerCount)} of {formatCount(alert.population)} accounts</strong></span>
-                        <span>Observed Delta: <strong style={{ color: "#dc2626" }}>{alert.difference}</strong></span>
-                        <span>Baseline: <strong>{alert.baseline}</strong></span>
-                        <span>Owner: <strong>{alert.owner}</strong></span>
+                        <span>Who is affected: <strong>{formatCount(alert.affectedCustomerCount)} of {formatCount(alert.population)} customers</strong></span>
+                        <span>Difference: <strong style={{ color: "#dc2626" }}>{alert.difference}</strong></span>
+                        <span>Suggested owner: <strong>{alert.owner}</strong></span>
                       </div>
 
-                      <div style={{ background: "#f8fafc", padding: "10px 12px", borderRadius: "6px", border: "1px solid #e2e8f0", fontSize: "11.5px", color: "#475569" }}>
-                        <strong>Recommended Operational Response: </strong>{alert.recommendedResponse}
+                      <div style={{ background: "#f8fafc", padding: "10px 12px", borderRadius: "6px", border: "1px solid #e2e8f0", fontSize: "11.5px", color: "#334155" }}>
+                        <strong>Recommended next step: </strong>{alert.recommendedResponse}
                       </div>
                     </div>
 
@@ -285,7 +284,7 @@ export default function AlertCenter() {
                           style={{ fontSize: "11px", padding: "6px 12px", justifyContent: "center" }}
                           onClick={() => stageActionMutation.mutate({ alertId: alert.alertId })}
                         >
-                          <Zap style={{ width: 12, height: 12 }} /> Stage Intervention
+                          <Zap style={{ width: 12, height: 12 }} /> Plan Action
                         </button>
                       )}
 
@@ -296,7 +295,7 @@ export default function AlertCenter() {
                             style={{ fontSize: "10.5px", padding: "4px 8px", flex: 1, justifyContent: "center" }}
                             onClick={() => updateStatusMutation.mutate({ alertId: alert.alertId, status: "ACKNOWLEDGED" })}
                           >
-                            Acknowledge
+                            Mark Seen
                           </button>
                         )}
                         {(alert.status === "OPEN" || alert.status === "ACKNOWLEDGED") && (
@@ -305,7 +304,7 @@ export default function AlertCenter() {
                             style={{ fontSize: "10.5px", padding: "4px 8px", flex: 1, justifyContent: "center" }}
                             onClick={() => updateStatusMutation.mutate({ alertId: alert.alertId, status: "INVESTIGATING" })}
                           >
-                            Investigate
+                            Look Into
                           </button>
                         )}
                         {alert.status !== "RESOLVED" && (
@@ -326,7 +325,9 @@ export default function AlertCenter() {
           </div>
         ) : (
           <div style={{ padding: "40px", textAlign: "center", color: "#64748b" }}>
-            No alerts match the selected status filter.
+            {alerts.length === 0
+              ? "No unusual losses or risk spikes were detected in this dataset."
+              : "No alerts match the selected filter."}
           </div>
         )}
       </section>

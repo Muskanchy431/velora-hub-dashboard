@@ -25,9 +25,9 @@ import { toast } from "sonner";
 type ModuleKind = "analytics" | "alerts" | "reports";
 
 const presentation = {
-  analytics: { title: "Analytics", subtitle: "Deep cohort discovery and exploratory analytical workbench", icon: FileBarChart2 },
-  alerts: { title: "Alerts", subtitle: "Empirical risk surveillance and anomaly detection", icon: ShieldAlert },
-  reports: { title: "Reports", subtitle: "3-Tier Progressive Executive Report & Audit Trail", icon: Database },
+  analytics: { title: "Analytics", subtitle: "Customer group comparisons and revenue breakdown", icon: FileBarChart2 },
+  alerts: { title: "Alerts", subtitle: "Notable customer risks and changes found in your data", icon: ShieldAlert },
+  reports: { title: "Reports", subtitle: "Clear executive summary with supporting evidence and technical appendix", icon: Database },
 } as const;
 
 function formatValue(value: number | null | undefined) {
@@ -289,21 +289,21 @@ export default function ModuleStatus({ kind }: { kind: ModuleKind }) {
               style={{ fontSize: "11.5px", padding: "6px 14px", height: "auto" }}
               onClick={() => setActiveTier(1)}
             >
-              Tier 1: Executive Decision Brief (1 Page)
+              1. Executive Summary (1 Page)
             </button>
             <button
               className={`control-button ${activeTier === 2 ? "primary" : ""}`}
               style={{ fontSize: "11.5px", padding: "6px 14px", height: "auto" }}
               onClick={() => setActiveTier(2)}
             >
-              Tier 2: Evidence &amp; Cohorts
+              2. Supporting Evidence &amp; Customer Groups
             </button>
             <button
               className={`control-button ${activeTier === 3 ? "primary" : ""}`}
               style={{ fontSize: "11.5px", padding: "6px 14px", height: "auto" }}
               onClick={() => setActiveTier(3)}
             >
-              Tier 3: Appendix &amp; Audit Trail
+              3. Technical Appendix &amp; Methodology
             </button>
           </div>
 
@@ -324,52 +324,52 @@ export default function ModuleStatus({ kind }: { kind: ModuleKind }) {
           <article className="workspace-surface" style={{ padding: "24px" }}>
             <div style={{ borderBottom: "2px solid #0f172a", paddingBottom: "14px", marginBottom: "18px" }}>
               <span style={{ fontSize: "10px", fontWeight: 900, background: "#0f172a", color: "#ffffff", padding: "2px 8px", borderRadius: "4px", letterSpacing: "0.06em" }}>
-                TIER 1 · EXECUTIVE DECISION BRIEF
+                LEVEL 1 · EXECUTIVE SUMMARY
               </span>
               <h1 style={{ fontSize: "20px", fontWeight: 900, color: "#0f172a", margin: "6px 0 2px" }}>
-                Executive Customer Intelligence Briefing
+                Executive Customer Intelligence Summary
               </h1>
               <p style={{ margin: 0, fontSize: "12px", color: "#64748b" }}>
-                Board &amp; C-Suite Decision Support · Active Dataset: <strong>{data.dataset.name}</strong> ({data.dataset.rowCount.toLocaleString()} records)
+                Leadership Decision Briefing · Active Data: <strong>{data.dataset.name}</strong> ({data.dataset.rowCount.toLocaleString()} records)
               </p>
             </div>
 
             {/* 1. Executive Summary & Scale */}
             <div style={{ background: "#f8fafc", padding: "16px", borderRadius: "10px", border: "1px solid #e2e8f0", marginBottom: "20px" }}>
-              <h3 style={{ margin: "0 0 6px", fontSize: "14px", color: "#0f172a", fontWeight: 800 }}>1. Current Portfolio State &amp; Headline Signal</h3>
+              <h3 style={{ margin: "0 0 6px", fontSize: "14px", color: "#0f172a", fontWeight: 800 }}>1. Overall Customer Situation</h3>
               <p style={{ margin: "0 0 12px", fontSize: "13px", fontWeight: 700, color: "#334155", lineHeight: 1.5 }}>
                 {brief?.summary.statusHeadline}
               </p>
               <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(140px, 1fr))", gap: "10px", borderTop: "1px solid #e2e8f0", paddingTop: "10px" }}>
                 <div>
-                  <span style={{ fontSize: "10px", color: "#64748b" }}>Total Customer Entities</span>
+                  <span style={{ fontSize: "10px", color: "#64748b" }}>Total Customers</span>
                   <strong style={{ fontSize: "14px", display: "block" }}>{formatValue(analytics.totalCustomers)}</strong>
                 </div>
                 {analytics.churnRate !== null && analytics.churnRate !== undefined ? (
                   <>
                     <div>
-                      <span style={{ fontSize: "10px", color: "#64748b" }}>Baseline Churn Rate</span>
+                      <span style={{ fontSize: "10px", color: "#64748b" }}>Customers Who Left</span>
                       <strong style={{ fontSize: "14px", display: "block", color: "#dc2626" }}>{formatPercent(analytics.churnRate)}</strong>
                     </div>
                     <div>
-                      <span style={{ fontSize: "10px", color: "#64748b" }}>Primary Concentration</span>
-                      <strong style={{ fontSize: "13px", display: "block" }}>{brief?.summary.primaryProblemConcentration || "Identified cohorts"}</strong>
+                      <span style={{ fontSize: "10px", color: "#64748b" }}>Group Most Affected</span>
+                      <strong style={{ fontSize: "13px", display: "block" }}>{brief?.summary.primaryProblemConcentration || "Identified groups"}</strong>
                     </div>
                   </>
                 ) : (
                   <>
                     <div>
-                      <span style={{ fontSize: "10px", color: "#64748b" }}>Active Segments</span>
+                      <span style={{ fontSize: "10px", color: "#64748b" }}>Customer Groups</span>
                       <strong style={{ fontSize: "14px", display: "block", color: "#6d28d9" }}>{cohorts.length}</strong>
                     </div>
                     <div>
-                      <span style={{ fontSize: "10px", color: "#64748b" }}>Analysis Focus</span>
-                      <strong style={{ fontSize: "13px", display: "block" }}>Commercial Revenue</strong>
+                      <span style={{ fontSize: "10px", color: "#64748b" }}>Report Focus</span>
+                      <strong style={{ fontSize: "13px", display: "block" }}>Commercial Revenue &amp; Groups</strong>
                     </div>
                   </>
                 )}
                 <div>
-                  <span style={{ fontSize: "10px", color: "#64748b" }}>Recorded Commercial Value</span>
+                  <span style={{ fontSize: "10px", color: "#64748b" }}>Total Recorded Revenue</span>
                   <strong style={{ fontSize: "14px", display: "block" }}>{formatCurrency(analytics.totalRevenue)}</strong>
                 </div>
               </div>
@@ -377,49 +377,57 @@ export default function ModuleStatus({ kind }: { kind: ModuleKind }) {
 
             {/* 2. What Matters Most: Top 3 Findings */}
             <div style={{ marginBottom: "20px" }}>
-              <h3 style={{ margin: "0 0 10px", fontSize: "14px", color: "#0f172a", fontWeight: 800 }}>2. What Matters Most: Priority Findings</h3>
+              <h3 style={{ margin: "0 0 10px", fontSize: "14px", color: "#0f172a", fontWeight: 800 }}>2. Key Findings</h3>
               <div style={{ display: "grid", gap: "10px" }}>
-                {brief?.findings.map((f: any) => (
+                {brief?.findings && brief.findings.length > 0 ? brief.findings.map((f: any) => (
                   <div key={f.id} style={{ padding: "12px 14px", borderRadius: "8px", border: "1px solid #e2e8f0", background: "#ffffff" }}>
                     <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "4px" }}>
-                      <strong style={{ fontSize: "13px", color: "#0f172a" }}>Rank #{f.rank}: {f.headline}</strong>
-                      <span style={{ fontSize: "10px", padding: "2px 8px", borderRadius: "4px", background: "#dcfce7", color: "#15803d", fontWeight: 800 }}>{f.decisionState}</span>
+                      <strong style={{ fontSize: "13px", color: "#0f172a" }}>Finding #{f.rank}: {f.headline}</strong>
+                      <span style={{ fontSize: "10px", padding: "2px 8px", borderRadius: "4px", background: "#dcfce7", color: "#15803d", fontWeight: 800 }}>Supported by data</span>
                     </div>
                     <p style={{ margin: "2px 0 6px", fontSize: "11.5px", color: "#475569" }}>{f.businessImplication}</p>
                     <div style={{ fontSize: "10.5px", color: "#64748b", background: "#f8fafc", padding: "6px 8px", borderRadius: "4px" }}>
-                      <strong>Evaluation: </strong>{f.ranking_rationale}
+                      <strong>Summary: </strong>{f.ranking_rationale}
                     </div>
                   </div>
-                ))}
+                )) : (
+                  <div style={{ padding: "12px 14px", borderRadius: "8px", border: "1px solid #e2e8f0", background: "#ffffff", fontSize: "12px", color: "#64748b" }}>
+                    No concentrated loss findings apply to this dataset. Review Customer Groups in Tier 2 for revenue and customer distribution.
+                  </div>
+                )}
               </div>
             </div>
 
             {/* 3. Recommended Management Decisions */}
             <div style={{ marginBottom: "20px" }}>
-              <h3 style={{ margin: "0 0 10px", fontSize: "14px", color: "#0f172a", fontWeight: 800 }}>3. Recommended Management Decisions &amp; Interventions</h3>
+              <h3 style={{ margin: "0 0 10px", fontSize: "14px", color: "#0f172a", fontWeight: 800 }}>3. Recommended Actions</h3>
               <div style={{ display: "grid", gap: "10px" }}>
-                {brief?.recommendedActions.map((action: any, idx: number) => (
+                {brief?.recommendedActions && brief.recommendedActions.length > 0 ? brief.recommendedActions.map((action: any, idx: number) => (
                   <div key={idx} style={{ padding: "12px 14px", borderRadius: "8px", border: "1px solid #e2e8f0", background: "#ffffff" }}>
                     <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "4px" }}>
                       <strong style={{ fontSize: "13px", color: "#0f172a" }}>Action #{idx + 1}: {action.title}</strong>
                       <span style={{ fontSize: "10px", padding: "2px 8px", borderRadius: "4px", background: action.actionClassification === "Experimental" ? "#fef3c7" : "#e0f2fe", color: action.actionClassification === "Experimental" ? "#92400e" : "#0369a1", fontWeight: 800 }}>
-                        {action.actionClassification}
+                        {action.actionClassification === "Experimental" ? "Small Test Group" : "Direct Action"}
                       </span>
                     </div>
                     <p style={{ margin: "0 0 4px", fontSize: "11px", color: "#334155" }}>
-                      <strong>Hypothesis: </strong>{action.interventionHypothesis}
+                      <strong>Expected Outcome: </strong>{action.interventionHypothesis}
                     </p>
                     <p style={{ margin: "0", fontSize: "11px", color: "#64748b" }}>
-                      <strong>Measurement: </strong>{action.measurementPlan?.primaryMetric ?? action.measurement} (Window: {action.measurementPlan?.evaluationWindow ?? "60-90 days"})
+                      <strong>How to Measure: </strong>{action.measurementPlan?.primaryMetric ?? action.measurement} (Timeframe: {action.measurementPlan?.evaluationWindow ?? "60-90 days"})
                     </p>
                   </div>
-                ))}
+                )) : (
+                  <div style={{ padding: "12px 14px", borderRadius: "8px", border: "1px solid #e2e8f0", background: "#ffffff", fontSize: "12px", color: "#64748b" }}>
+                    Use the Actions workspace to create custom outreach or loyalty actions for any customer group.
+                  </div>
+                )}
               </div>
             </div>
 
             {/* 4. Limitations & Unknowns */}
             <div>
-              <h3 style={{ margin: "0 0 10px", fontSize: "14px", color: "#0f172a", fontWeight: 800 }}>4. Active Intelligence Boundaries (What Cannot Yet Be Concluded)</h3>
+              <h3 style={{ margin: "0 0 10px", fontSize: "14px", color: "#0f172a", fontWeight: 800 }}>4. Data Limitations (What We Cannot Conclude Yet)</h3>
               <div style={{ display: "grid", gap: "8px" }}>
                 {brief?.knowledgeGaps.map((gap: any, i: number) => (
                   <div key={i} style={{ padding: "10px 12px", borderRadius: "6px", background: "#fffbeb", border: "1px solid #fef3c7", fontSize: "11px" }}>

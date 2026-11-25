@@ -114,9 +114,9 @@ export default function Settings() {
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '0.75rem', background: '#fafbfe', borderRadius: '8px' }}>
                 <div>
                   <strong style={{ display: 'block', fontSize: '0.9rem', color: '#0d133a' }}>Currency Format</strong>
-                  <small style={{ color: '#5b657e' }}>Default currency for revenue metrics</small>
+                  <small style={{ color: '#5b657e' }}>Default display format for revenue figures</small>
                 </div>
-                <span style={{ fontWeight: 600, color: '#3858df' }}>INR (₹)</span>
+                <span style={{ fontWeight: 600, color: '#3858df' }}>USD ($)</span>
               </div>
 
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '0.75rem', background: '#fafbfe', borderRadius: '8px' }}>

@@ -1,5 +1,6 @@
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog";
-import { CheckCircle2, CircleAlert, UsersRound, ArrowRight, Zap, Filter } from "lucide-react";
+import { ArrowRight, Zap, Filter, ChevronDown, ChevronUp } from "lucide-react";
+import { useState } from "react";
 
 export interface SegmentDetailModalProps {
   segment: any | null;
@@ -12,12 +13,14 @@ export interface SegmentDetailModalProps {
 }
 
 function formatCount(value: number | null | undefined) {
-  return value === null || value === undefined ? "—" : value.toLocaleString("en-IN");
+  return value === null || value === undefined ? "—" : value.toLocaleString("en-US");
 }
 
 function formatCurrency(value: number | null | undefined) {
   if (value === null || value === undefined) return "—";
-  return `${Math.round(value).toLocaleString("en-IN")} units`;
+  if (Math.abs(value) >= 1_000_000) return `$${(value / 1_000_000).toFixed(2)}M`;
+  if (Math.abs(value) >= 1_000) return `$${(value / 1_000).toFixed(1)}k`;
+  return `$${value.toFixed(2)}`;
 }
 
 function formatPercent(value: number | null | undefined) {
@@ -33,146 +36,161 @@ export function SegmentDetailModal({
   onStageAction,
   onFilterCustomers,
 }: SegmentDetailModalProps) {
+  const [showTech, setShowTech] = useState(false);
+
   if (!segment) return null;
 
-  const isElevated = (segment.churnRate ?? 0) > baselineRate;
-  const absDelta = Math.abs((segment.churnRate ?? 0) - baselineRate);
-  const excessRate = Math.max(0, (segment.churnRate ?? 0) - baselineRate);
-  const excessVolume = Math.round((segment.customers * excessRate) / 100);
+  const hasChurn = segment.churnRate !== null && segment.churnRate !== undefined;
+  const isElevated = hasChurn && (segment.churnRate ?? 0) > baselineRate;
+  const absDelta = hasChurn ? Math.abs((segment.churnRate ?? 0) - baselineRate) : 0;
+  const excessRate = hasChurn ? Math.max(0, (segment.churnRate ?? 0) - baselineRate) : 0;
+  const excessVolume = hasChurn ? Math.round((segment.customers * excessRate) / 100) : 0;
+  const avgPerCustomer = segment.customers && segment.revenue ? segment.revenue / segment.customers : null;
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="max-w-2xl max-h-[85vh] overflow-y-auto" style={{ background: "#ffffff", borderRadius: "12px" }}>
         <DialogHeader>
           <div style={{ display: "flex", alignItems: "center", gap: "8px", marginBottom: "4px" }}>
-            <span style={{
-              fontSize: "10px",
-              fontWeight: 800,
-              padding: "2px 8px",
-              borderRadius: "4px",
-              background: isElevated ? "#fee2e2" : "#e0e7ff",
-              color: isElevated ? "#dc2626" : "#4338ca",
-              textTransform: "uppercase",
-              letterSpacing: "0.05em",
-            }}>
-              {isElevated ? "Historically Elevated Attrition" : "Observed Retention Comparison"}
-            </span>
-            <span style={{ fontSize: "11px", color: "#64748b" }}>Segment Analytical Deep-Dive</span>
-          </div>
-
-          <DialogTitle style={{ fontSize: "18px", fontWeight: 800, color: "#0f172a" }}>
-            {segment.name} · Cohort Profile
-          </DialogTitle>
-          <DialogDescription style={{ fontSize: "12px", color: "#64748b" }}>
-            Dimension: <strong>{groupingDimension ?? "Categorical Column"}</strong> · Portfolio Share: <strong>{formatPercent(segment.populationShare)}</strong> ({formatCount(segment.customers)} accounts)
-          </DialogDescription>
-        </DialogHeader>
-
-        <div style={{ display: "grid", gap: "16px", marginTop: "10px", fontSize: "12px" }}>
-          {/* 1. Cohort Profile KPI Grid */}
-          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(130px, 1fr))", gap: "10px" }}>
-            <div style={{ padding: "10px 12px", background: "#f8fafc", borderRadius: "8px", border: "1px solid #e2e8f0" }}>
-              <span style={{ fontSize: "10.5px", color: "#64748b", display: "block" }}>Cohort Accounts</span>
-              <strong style={{ fontSize: "15px", color: "#0f172a" }}>{formatCount(segment.customers)}</strong>
-              <small style={{ fontSize: "10px", color: "#64748b", display: "block" }}>{formatPercent(segment.populationShare)} of total</small>
-            </div>
-            <div style={{ padding: "10px 12px", background: "#f8fafc", borderRadius: "8px", border: "1px solid #e2e8f0" }}>
-              <span style={{ fontSize: "10.5px", color: "#64748b", display: "block" }}>Observed Churn Rate</span>
-              <strong style={{ fontSize: "15px", color: isElevated ? "#dc2626" : "#16a34a" }}>{formatPercent(segment.churnRate)}</strong>
-              <small style={{ fontSize: "10px", color: isElevated ? "#dc2626" : "#16a34a", display: "block" }}>
-                {isElevated ? `+${absDelta.toFixed(1)} pp vs base` : `-${absDelta.toFixed(1)} pp vs base`}
-              </small>
-            </div>
-            <div style={{ padding: "10px 12px", background: "#f8fafc", borderRadius: "8px", border: "1px solid #e2e8f0" }}>
-              <span style={{ fontSize: "10.5px", color: "#64748b", display: "block" }}>Relative Risk (RR)</span>
-              <strong style={{ fontSize: "15px", color: (segment.relativeRisk ?? 1) >= 1.15 ? "#dc2626" : "#16a34a" }}>
-                {segment.relativeRisk ? `${segment.relativeRisk.toFixed(2)}x` : "—"}
-              </strong>
-              <small style={{ fontSize: "10px", color: "#64748b", display: "block" }}>Baseline: {formatPercent(baselineRate)}</small>
-            </div>
-            <div style={{ padding: "10px 12px", background: "#f8fafc", borderRadius: "8px", border: "1px solid #e2e8f0" }}>
-              <span style={{ fontSize: "10.5px", color: "#64748b", display: "block" }}>Total Recorded Revenue</span>
-              <strong style={{ fontSize: "15px", color: "#0f172a" }}>{formatCurrency(segment.revenue)}</strong>
-              <small style={{ fontSize: "10px", color: "#64748b", display: "block" }}>Cohort exposure</small>
-            </div>
-          </div>
-
-          {/* 2. Statistical Rigor & Benjamini-Hochberg FDR Control */}
-          <div style={{ background: "#f8fafc", borderRadius: "8px", border: "1px solid #e2e8f0", padding: "12px 14px" }}>
-            <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: "6px" }}>
-              <strong style={{ fontSize: "12px", color: "#0f172a" }}>Statistical Significance &amp; Rigor</strong>
-              <span style={{
+            <span
+              style={{
                 fontSize: "10px",
                 fontWeight: 800,
                 padding: "2px 8px",
                 borderRadius: "4px",
-                background: segment.isStatisticallySignificant ? "#dcfce7" : "#f1f5f9",
-                color: segment.isStatisticallySignificant ? "#16a34a" : "#64748b",
-              }}>
-                {segment.isStatisticallySignificant ? "✓ Passed Benjamini-Hochberg FDR (q ≤ 0.05)" : "Not Statistically Significant (p > 0.05)"}
-              </span>
-            </div>
-            <p style={{ margin: "0 0 8px", fontSize: "11px", color: "#64748b", lineHeight: 1.4 }}>
-              Evaluated using 2x2 contingency analysis against the portfolio baseline ({formatPercent(baselineRate)}). False Discovery Rate control ensures discovered cohort anomalies reflect genuine distributional differences rather than multiple-testing noise.
-            </p>
-            <div style={{ display: "flex", gap: "16px", fontSize: "11px", color: "#475569" }}>
-              <span>Sample Size: <strong>{formatCount(segment.customers)} accounts (Adequate, N ≥ 30)</strong></span>
-              <span>Outcome Delta: <strong>{absDelta.toFixed(1)} percentage points</strong></span>
-            </div>
+                background: hasChurn ? (isElevated ? "#fee2e2" : "#e0e7ff") : "#e0f2fe",
+                color: hasChurn ? (isElevated ? "#dc2626" : "#4338ca") : "#0369a1",
+                textTransform: "uppercase",
+                letterSpacing: "0.05em",
+              }}
+            >
+              {hasChurn ? (isElevated ? "Needs Attention" : "Strong Retention") : "Customer Group"}
+            </span>
+            <span style={{ fontSize: "11px", color: "#64748b" }}>Group Summary</span>
           </div>
 
-          {/* 3. Business Problem Concentration & Excess Losses */}
-          <div style={{ background: isElevated ? "#fff5f5" : "#f0fdf4", borderRadius: "8px", border: `1px solid ${isElevated ? "#fecaca" : "#bbf7d0"}`, padding: "12px 14px" }}>
-            <strong style={{ fontSize: "12px", color: isElevated ? "#991b1b" : "#14532d", display: "block", marginBottom: "4px" }}>
-              {isElevated ? "Business Problem Concentration" : "Retention Contribution"}
-            </strong>
-            <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(200px, 1fr))", gap: "8px", marginTop: "6px" }}>
-              <div>
-                <span style={{ fontSize: "11px", color: isElevated ? "#7f1d1d" : "#166534" }}>Total Portfolio Churn Share:</span>
-                <div style={{ fontSize: "14px", fontWeight: 800, color: isElevated ? "#dc2626" : "#15803d" }}>
-                  {segment.churnConcentration !== undefined && segment.churnConcentration !== null ? `${segment.churnConcentration.toFixed(1)}% of total losses` : "—"}
-                </div>
+          <DialogTitle style={{ fontSize: "18px", fontWeight: 800, color: "#0f172a" }}>
+            {segment.name}
+          </DialogTitle>
+          <DialogDescription style={{ fontSize: "12px", color: "#64748b" }}>
+            Customers grouped by <strong>{groupingDimension ?? "Category"}</strong> ·{" "}
+            <strong>{formatCount(segment.customers)}</strong> customers ({formatPercent(segment.populationShare)} of your total base)
+          </DialogDescription>
+        </DialogHeader>
+
+        <div style={{ display: "grid", gap: "14px", marginTop: "8px", fontSize: "12px" }}>
+          {/* Level 1 Key Numbers */}
+          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(130px, 1fr))", gap: "10px" }}>
+            <div style={{ padding: "10px 12px", background: "#f8fafc", borderRadius: "8px", border: "1px solid #e2e8f0" }}>
+              <span style={{ fontSize: "10.5px", color: "#64748b", display: "block" }}>Customers in Group</span>
+              <strong style={{ fontSize: "15px", color: "#0f172a" }}>{formatCount(segment.customers)}</strong>
+              <small style={{ fontSize: "10px", color: "#64748b", display: "block" }}>{formatPercent(segment.populationShare)} of all customers</small>
+            </div>
+            {hasChurn ? (
+              <div style={{ padding: "10px 12px", background: "#f8fafc", borderRadius: "8px", border: "1px solid #e2e8f0" }}>
+                <span style={{ fontSize: "10.5px", color: "#64748b", display: "block" }}>Share Who Left</span>
+                <strong style={{ fontSize: "15px", color: isElevated ? "#dc2626" : "#16a34a" }}>{formatPercent(segment.churnRate)}</strong>
+                <small style={{ fontSize: "10px", color: isElevated ? "#dc2626" : "#16a34a", display: "block" }}>
+                  {isElevated ? `${absDelta.toFixed(1)}% above average` : `${absDelta.toFixed(1)}% below average`}
+                </small>
               </div>
-              <div>
-                <span style={{ fontSize: "11px", color: isElevated ? "#7f1d1d" : "#166534" }}>Estimated Excess Account Losses:</span>
-                <div style={{ fontSize: "14px", fontWeight: 800, color: isElevated ? "#dc2626" : "#15803d" }}>
-                  {excessVolume > 0 ? `~${formatCount(excessVolume)} accounts above baseline` : "0 (At or below baseline)"}
-                </div>
+            ) : (
+              <div style={{ padding: "10px 12px", background: "#f8fafc", borderRadius: "8px", border: "1px solid #e2e8f0" }}>
+                <span style={{ fontSize: "10.5px", color: "#64748b", display: "block" }}>Avg. Customer Spend</span>
+                <strong style={{ fontSize: "15px", color: "#0f172a" }}>{formatCurrency(avgPerCustomer)}</strong>
+                <small style={{ fontSize: "10px", color: "#64748b", display: "block" }}>Per customer in group</small>
               </div>
+            )}
+            <div style={{ padding: "10px 12px", background: "#f8fafc", borderRadius: "8px", border: "1px solid #e2e8f0" }}>
+              <span style={{ fontSize: "10.5px", color: "#64748b", display: "block" }}>Total Recorded Revenue</span>
+              <strong style={{ fontSize: "15px", color: "#0f172a" }}>{formatCurrency(segment.revenue)}</strong>
+              <small style={{ fontSize: "10px", color: "#64748b", display: "block" }}>Combined spend</small>
             </div>
-            <p style={{ margin: "6px 0 0", fontSize: "11px", color: isElevated ? "#991b1b" : "#166534", lineHeight: 1.4 }}>
-              {segment.associationLabel ?? (isElevated
-                ? `Customers in '${segment.name}' exhibit ${absDelta.toFixed(1)} pp higher attrition than portfolio average, concentrating ${segment.churnConcentration?.toFixed(1) ?? "disproportionate"}% of all company churn.`
-                : `Customers in '${segment.name}' represent a durable cohort with below-average attrition.`)}
+          </div>
+
+          {/* What Makes This Group Different & Why It Matters */}
+          <div
+            style={{
+              background: hasChurn ? (isElevated ? "#fff5f5" : "#f0fdf4") : "#f8fafc",
+              borderRadius: "8px",
+              border: `1px solid ${hasChurn ? (isElevated ? "#fecaca" : "#bbf7d0") : "#e2e8f0"}`,
+              padding: "12px 14px",
+            }}
+          >
+            <strong style={{ fontSize: "12px", color: hasChurn ? (isElevated ? "#991b1b" : "#14532d") : "#0f172a", display: "block", marginBottom: "4px" }}>
+              What makes this group stand out
+            </strong>
+            <p style={{ margin: 0, fontSize: "11.5px", color: hasChurn ? (isElevated ? "#7f1d1d" : "#166534") : "#334155", lineHeight: 1.5 }}>
+              {hasChurn
+                ? isElevated
+                  ? `Customers in '${segment.name}' leave ${absDelta.toFixed(1)}% more often than your overall average (${formatPercent(baselineRate)}). This group accounts for ${segment.churnConcentration?.toFixed(1) ?? "a large share"}% of all lost customers${excessVolume > 0 ? ` (about ${formatCount(excessVolume)} extra lost customers compared to average)` : ""}.`
+                  : `Customers in '${segment.name}' stay significantly longer than your overall average (${formatPercent(baselineRate)}). Studying what works well for this group can help improve retention elsewhere.`
+                : `The '${segment.name}' group holds ${formatCount(segment.customers)} customers generating ${formatCurrency(segment.revenue)} in recorded revenue.`}
             </p>
           </div>
 
-          {/* 4. Known Unknowns & Boundaries */}
-          <div style={{ background: "#ffffff", borderRadius: "8px", border: "1px dashed #cbd5e1", padding: "12px 14px" }}>
-            <strong style={{ fontSize: "11.5px", color: "#334155", display: "block", marginBottom: "4px" }}>
-              Known Unknowns &amp; Evidence Boundaries
-            </strong>
-            <ul style={{ margin: 0, paddingLeft: "18px", fontSize: "11px", color: "#64748b", lineHeight: 1.5 }}>
-              <li><strong>Cross-Sectional Limitation:</strong> Current records reflect an observational snapshot. Chronological causal order cannot be proven without timestamped event logs.</li>
-              <li><strong>Confounding Factors:</strong> Pricing changes, service outages, or competitive promotional campaigns are unobserved in the uploaded file.</li>
-              <li><strong>Non-Causal Association:</strong> Being in &apos;{segment.name}&apos; is correlated with outcome, but direct causation requires a controlled randomized holdout experiment.</li>
-            </ul>
-          </div>
-
-          {/* 5. Recommended Intervention */}
+          {/* Suggested Next Step */}
           <div style={{ background: "#f8fafc", borderRadius: "8px", border: "1px solid #e2e8f0", padding: "12px 14px" }}>
             <div style={{ display: "flex", alignItems: "center", gap: "6px", marginBottom: "4px" }}>
               <Zap style={{ width: 13, height: 13, color: "#6246ea" }} />
-              <strong style={{ fontSize: "12px", color: "#1e293b" }}>Prescriptive Management Recommendation</strong>
+              <strong style={{ fontSize: "12px", color: "#1e293b" }}>What you could do next</strong>
             </div>
-            <p style={{ margin: 0, fontSize: "11px", color: "#475569", lineHeight: 1.4 }}>
-              {isElevated
-                ? `Stage a structured retention initiative for active accounts in '${segment.name}'. Test an onboarding check-in or contract incentive using a 20% randomized holdout group to confirm incremental lift before broad rollout.`
-                : `Investigate measurable operational and telemetry differences between '${segment.name}' and higher-risk cohorts rather than assuming contract duration alone drives retention.`}
+            <p style={{ margin: 0, fontSize: "11.5px", color: "#475569", lineHeight: 1.5 }}>
+              {hasChurn
+                ? isElevated
+                  ? `Start a focused outreach or retention plan for active customers in '${segment.name}'. Try reaching out to a sample first and compare results against a holdout group to see if it helps.`
+                  : `Look at what keeps customers satisfied in '${segment.name}' and test similar practices with higher-loss customer groups.`
+                : `Review top-spending customers in '${segment.name}' and plan targeted engagement or loyalty offers.`}
             </p>
           </div>
 
-          {/* 6 & 7. Actions & Customer Navigation */}
+          {/* Level 3: Optional Technical Details */}
+          <div style={{ borderTop: "1px solid #e2e8f0", paddingTop: "8px" }}>
+            <button
+              type="button"
+              onClick={() => setShowTech(!showTech)}
+              style={{
+                background: "none",
+                border: "none",
+                padding: 0,
+                cursor: "pointer",
+                fontSize: "11px",
+                color: "#6246ea",
+                fontWeight: 700,
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "space-between",
+                width: "100%",
+              }}
+            >
+              <span>Technical &amp; Statistical Details (Level 3)</span>
+              {showTech ? <ChevronUp style={{ width: 14, height: 14 }} /> : <ChevronDown style={{ width: 14, height: 14 }} />}
+            </button>
+            {showTech && (
+              <div style={{ marginTop: "8px", background: "#f8fafc", borderRadius: "8px", border: "1px solid #e2e8f0", padding: "10px 12px", fontSize: "11px", color: "#475569", display: "grid", gap: "6px" }}>
+                {hasChurn && (
+                  <>
+                    <div>
+                      <strong>Statistical Support: </strong>
+                      {segment.isStatisticallySignificant
+                        ? "Passed 2×2 Chi-Square comparison with Benjamini-Hochberg FDR adjustment (q ≤ 0.05)."
+                        : "Difference is not statistically distinguishable from sampling noise (p > 0.05)."}
+                    </div>
+                    <div>
+                      <strong>Relative Risk (vs. baseline): </strong>
+                      {segment.relativeRisk ? `${segment.relativeRisk.toFixed(3)}x` : "—"} · <strong>Sample Size: </strong>N = {formatCount(segment.customers)}
+                    </div>
+                  </>
+                )}
+                <div>
+                  <strong>Limitations: </strong>
+                  Observations reflect historical snapshot data and establish group association, not proven direct cause without a controlled test.
+                </div>
+              </div>
+            )}
+          </div>
+
+          {/* Navigation & Actions */}
           <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: "10px", paddingTop: "8px", borderTop: "1px solid #e2e8f0" }}>
             {onFilterCustomers ? (
               <button
@@ -183,9 +201,11 @@ export function SegmentDetailModal({
                 }}
               >
                 <Filter style={{ width: 13, height: 13 }} />
-                View {formatCount(segment.customers)} Customers in Directory
+                View {formatCount(segment.customers)} Customers
               </button>
-            ) : <div />}
+            ) : (
+              <div />
+            )}
 
             <button
               className="control-button primary"
@@ -195,7 +215,7 @@ export function SegmentDetailModal({
               }}
             >
               <Zap style={{ width: 13, height: 13 }} />
-              Stage Action into Workspace <ArrowRight style={{ width: 13, height: 13 }} />
+              Plan Action for Group <ArrowRight style={{ width: 13, height: 13 }} />
             </button>
           </div>
         </div>

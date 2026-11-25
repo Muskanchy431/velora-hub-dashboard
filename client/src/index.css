@@ -97,8 +97,8 @@ button:not(:disabled), [role="button"]:not([aria-disabled="true"]) { cursor: poi
   height: 260px;
   pointer-events: none;
   content: "";
-  opacity: 0.16;
-  background: url("/manus-storage/velora-intelligence-flow_77895e0f.png") center/cover no-repeat;
+  opacity: 0.18;
+  background: radial-gradient(circle at 50% 50%, rgba(124, 92, 255, 0.35), transparent 70%);
   mix-blend-mode: screen;
 }
 
@@ -242,7 +242,7 @@ button:not(:disabled), [role="button"]:not([aria-disabled="true"]) { cursor: poi
 .signal svg { width: 8px; height: 8px; }
 
 .recommendation-shell { position: relative; margin-top: 12px; padding: 14px; overflow: hidden; }
-.recommendation-shell::after { position: absolute; inset: auto -80px -140px auto; width: 510px; height: 270px; pointer-events: none; content: ""; opacity: 0.2; background: url("/manus-storage/velora-insight-rings_81ede11a.png") center/cover no-repeat; }
+.recommendation-shell::after { position: absolute; inset: auto -80px -140px auto; width: 510px; height: 270px; pointer-events: none; content: ""; opacity: 0.16; background: radial-gradient(circle at 60% 60%, rgba(98, 70, 234, 0.18), transparent 65%); }
 .recommendation-shell::before { position: absolute; inset: 0 auto 0 0; width: 3px; content: ""; background: linear-gradient(#6246ea, rgba(98, 70, 234, 0.08)); }
 .recommendation-heading { position: relative; z-index: 1; display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
 .recommendation-heading .panel-title { font-size: 14px; }

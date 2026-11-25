@@ -1,4 +1,5 @@
 import { COOKIE_NAME } from "@shared/const";
+import zlib from "zlib";
 import { z } from "zod";
 import { parseCustomerSpreadsheet } from "./customerImport";
 import { buildImportedCustomerAnalytics } from "./customerAnalytics";
@@ -69,8 +70,10 @@ export const appRouter = router({
     preview: protectedProcedure.input(z.object({
       fileName: z.string().min(3).max(255).regex(/\.(csv|xlsx|xls|tsv|txt|json)$/i, "Supported file formats: .csv, .xlsx, .xls, .tsv, .txt, .json"),
       payloadBase64: z.string().min(1).max(150_000_000),
+      payloadEncoding: z.enum(["base64", "gzip-base64"]).default("base64"),
     })).mutation(({ input }) => {
-      const buffer = Buffer.from(input.payloadBase64, "base64");
+      const rawBuf = Buffer.from(input.payloadBase64, "base64");
+      const buffer = input.payloadEncoding === "gzip-base64" ? zlib.gunzipSync(rawBuf) : rawBuf;
       if (buffer.length === 0 || buffer.length > 100_000_000) throw new Error("Choose a non-empty dataset file up to 100 MB.");
       const rows = parseDatasetSpreadsheet(input.fileName, buffer);
       const profile = profileDataset(rows);
@@ -82,9 +85,11 @@ export const appRouter = router({
       fileName: z.string().min(3).max(255).regex(/\.(csv|xlsx|xls|tsv|txt|json)$/i, "Supported file formats: .csv, .xlsx, .xls, .tsv, .txt, .json"),
       contentType: z.string().default("application/octet-stream"),
       payloadBase64: z.string().min(1).max(150_000_000),
+      payloadEncoding: z.enum(["base64", "gzip-base64"]).default("base64"),
       mapping: z.record(z.string(), z.string().min(1).max(160)),
     })).mutation(async ({ input, ctx }) => {
-      const buffer = Buffer.from(input.payloadBase64, "base64");
+      const rawBuf = Buffer.from(input.payloadBase64, "base64");
+      const buffer = input.payloadEncoding === "gzip-base64" ? zlib.gunzipSync(rawBuf) : rawBuf;
       if (buffer.length === 0 || buffer.length > 100_000_000) throw new Error("Choose a non-empty dataset file up to 100 MB.");
       const rows = parseDatasetSpreadsheet(input.fileName, buffer);
       const profile = profileDataset(rows);

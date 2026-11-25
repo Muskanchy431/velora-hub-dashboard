@@ -1,0 +1,12 @@
+# Exclude local database, large CSV/XLSX datasets, cache, logs, and dev artifacts from Vercel deployment
+data/
+uploads/
+*.csv
+*.xlsx
+*.xls
+*.zip
+scratch/
+.manus-logs/
+dist/
+node_modules/
+.git/

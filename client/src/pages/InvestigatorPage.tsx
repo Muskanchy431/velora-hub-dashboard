@@ -67,6 +67,7 @@ export default function InvestigatorPage() {
   }, [brief]);
 
   const [selectedId, setSelectedId] = useState<string>("");
+  const [viewMode, setViewMode] = useState<"business" | "audit">("business");
 
   useEffect(() => {
     if (allFindings.length > 0) {
@@ -143,16 +144,16 @@ export default function InvestigatorPage() {
 
   if (!data || !analytics) {
     return (
-      <VeloraShell title="Review Investigator" subtitle="28-Field Auditable Finding Inspection & Methodological Governance">
+      <VeloraShell title="Investigator" subtitle="Clear answers to what is happening with your customers and why">
         <section className="workspace workspace-page">
           <article className="module-empty">
             <ShieldCheck style={{ width: 48, height: 48, color: "#6246ea", margin: "0 auto 12px" }} />
             <div>
-              <span className="eyebrow">ACTIVE DATASET REQUIRED</span>
-              <h2>Upload a customer dataset to run Investigator Audits</h2>
-              <p>Velora enforces deterministic metric provenance; findings can only be investigated when grounded in confirmed dataset observations.</p>
-              <button className="control-button primary" onClick={() => setLocation("/data")}>
-                Upload Dataset
+              <span className="eyebrow">DATASET REQUIRED</span>
+              <h2>Upload a customer dataset to start investigating</h2>
+              <p>Velora checks every finding directly against your customer records before presenting conclusions.</p>
+              <button className="control-button primary" onClick={() => setLocation("/")}>
+                Connect Dataset
               </button>
             </div>
           </article>
@@ -162,17 +163,38 @@ export default function InvestigatorPage() {
   }
 
   if (!selectedFinding) {
+    const topGroup = [...(analytics.segments || [])].sort((a: any, b: any) => (b.revenue ?? 0) - (a.revenue ?? 0))[0];
     return (
-      <VeloraShell title="Review Investigator" subtitle="28-Field Auditable Finding Inspection & Methodological Governance">
-        <section className="workspace workspace-page">
-          <article className="module-empty">
-            <HelpCircle style={{ width: 48, height: 48, color: "#94a3b8", margin: "0 auto 12px" }} />
-            <div>
-              <span className="eyebrow">NO CONCENTRATED FINDINGS</span>
-              <h2>No cohort findings currently registered</h2>
-              <p>The active dataset did not breach the 9-point finding eligibility thresholds for cohort concentration.</p>
+      <VeloraShell title="Investigator" subtitle="Clear answers to what is happening with your customers and why">
+        <section className="workspace workspace-page" style={{ maxWidth: "1100px", margin: "0 auto" }}>
+          <article className="workspace-surface" style={{ padding: "28px" }}>
+            <span className="eyebrow">PORTFOLIO INVESTIGATION</span>
+            <h2 style={{ fontSize: "20px", fontWeight: 800, color: "#0f172a", margin: "6px 0 8px" }}>
+              {analytics.churnRate === null || analytics.churnRate === undefined
+                ? "Your dataset tracks commercial activity rather than customer cancellations"
+                : "No single customer group shows unusually high losses"}
+            </h2>
+            <p style={{ fontSize: "13px", color: "#475569", lineHeight: 1.6, margin: "0 0 18px" }}>
+              {analytics.churnRate === null || analytics.churnRate === undefined
+                ? `Across ${formatCount(analytics.totalCustomers)} customers and ${analytics.segments?.length ?? 0} customer groups, Velora focuses on where your revenue comes from rather than cancellation causes.`
+                : "None of your customer groups stood out far enough from the company average to indicate a concentrated loss problem."}
+            </p>
+            {topGroup && (
+              <div style={{ background: "#f8fafc", border: "1px solid #e2e8f0", borderRadius: "10px", padding: "16px", marginBottom: "18px" }}>
+                <strong style={{ fontSize: "13px", color: "#0f172a", display: "block", marginBottom: "4px" }}>
+                  Largest Customer Group: {topGroup.name}
+                </strong>
+                <p style={{ margin: 0, fontSize: "12.5px", color: "#334155" }}>
+                  Represents {formatCount(topGroup.customers)} customers ({topGroup.populationShare?.toFixed(1)}% of total) and {formatCurrency(topGroup.revenue)} in recorded revenue.
+                </p>
+              </div>
+            )}
+            <div style={{ display: "flex", gap: "10px", flexWrap: "wrap" }}>
+              <button className="control-button primary" onClick={() => setLocation("/segments")}>
+                Explore Customer Groups <ArrowRight style={{ width: 14, height: 14 }} />
+              </button>
               <button className="control-button" onClick={() => setLocation("/")}>
-                Return to Overview
+                Back to Overview
               </button>
             </div>
           </article>
@@ -191,7 +213,7 @@ export default function InvestigatorPage() {
   const portfolioTotal = analytics.totalCustomers ?? 0;
 
   return (
-    <VeloraShell title="Review Investigator" subtitle="28-Field Auditable Finding Inspection & Methodological Governance">
+    <VeloraShell title="Investigator" subtitle="Clear answers to why customer behavior is changing, backed by your data">
       <section className="workspace workspace-page" style={{ maxWidth: "1280px", margin: "0 auto" }}>
         
         {/* TOP TOOLBAR & FINDING SELECTOR */}
@@ -210,7 +232,7 @@ export default function InvestigatorPage() {
         }}>
           <div style={{ display: "flex", alignItems: "center", gap: "12px", flexWrap: "wrap" }}>
             <span style={{ fontSize: "11px", fontWeight: 800, color: "#64748b", textTransform: "uppercase", letterSpacing: "0.06em" }}>
-              Target Finding:
+              Investigating:
             </span>
             <select
               value={selectedFinding.id}
@@ -228,34 +250,27 @@ export default function InvestigatorPage() {
             >
               {allFindings.map((finding) => (
                 <option key={finding.id} value={finding.id}>
-                  Rank #{finding.rank}: {finding.cohort} ({finding.populationShare?.toFixed(1)}% share · {formatPercent(finding.observedChurnRate)} churn)
+                  Finding #{finding.rank}: {finding.cohort} ({finding.populationShare?.toFixed(1)}% of base · {formatPercent(finding.observedChurnRate)} left)
                 </option>
               ))}
             </select>
 
-            <span style={{
-              fontSize: "10px",
-              fontWeight: 900,
-              padding: "3px 8px",
-              borderRadius: "4px",
-              background: isElevated ? "#fee2e2" : "#e0e7ff",
-              color: isElevated ? "#dc2626" : "#4338ca",
-              letterSpacing: "0.04em"
-            }}>
-              {f.priorityTier || "CRITICAL"}
-            </span>
-
-            <span style={{
-              fontSize: "10px",
-              fontWeight: 800,
-              padding: "3px 8px",
-              borderRadius: "4px",
-              background: "#ede9fe",
-              color: "#6d28d9",
-              letterSpacing: "0.04em"
-            }}>
-              {f.verification_badge || "ASSOCIATION VERIFIED"}
-            </span>
+            <div style={{ display: "inline-flex", background: "#f1f5f9", padding: "3px", borderRadius: "8px" }}>
+              <button
+                className={`control-button ${viewMode === "business" ? "primary" : ""}`}
+                style={{ fontSize: "11px", padding: "4px 10px", height: "auto" }}
+                onClick={() => setViewMode("business")}
+              >
+                Business Summary
+              </button>
+              <button
+                className={`control-button ${viewMode === "audit" ? "primary" : ""}`}
+                style={{ fontSize: "11px", padding: "4px 10px", height: "auto" }}
+                onClick={() => setViewMode("audit")}
+              >
+                Technical Audit (28 Fields)
+              </button>
+            </div>
           </div>
 
           <div style={{ display: "flex", alignItems: "center", gap: "8px", flexWrap: "wrap" }}>
@@ -265,16 +280,7 @@ export default function InvestigatorPage() {
               onClick={() => setLocation(`/customers?segment=${encodeURIComponent(f.cohort)}`)}
             >
               <UsersRound style={{ width: 13, height: 13 }} />
-              Inspect {formatCount(f.population)} Accounts
-            </button>
-
-            <button
-              className="control-button"
-              style={{ fontSize: "11.5px", padding: "6px 12px" }}
-              onClick={handleExportJSON}
-            >
-              <Download style={{ width: 13, height: 13 }} />
-              Export Audit JSON
+              View {formatCount(f.population)} Customers
             </button>
 
             <button
@@ -283,7 +289,7 @@ export default function InvestigatorPage() {
               onClick={() => window.print()}
             >
               <Printer style={{ width: 13, height: 13 }} />
-              Print Executive PDF
+              Print Summary
             </button>
 
             <button
@@ -292,7 +298,7 @@ export default function InvestigatorPage() {
               onClick={handleStageAction}
               disabled={stageMutation.isPending}
             >
-              Stage Governed Action <ArrowRight style={{ width: 13, height: 13 }} />
+              Plan Action <ArrowRight style={{ width: 13, height: 13 }} />
             </button>
           </div>
         </div>
@@ -301,7 +307,7 @@ export default function InvestigatorPage() {
         <article className="workspace-surface" style={{ marginBottom: "20px", borderLeft: isElevated ? "4px solid #dc2626" : "4px solid #16a34a" }}>
           <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: "16px", flexWrap: "wrap" }}>
             <div>
-              <span className="eyebrow">AUDITABLE COHORT INVESTIGATION</span>
+              <span className="eyebrow">CUSTOMER INVESTIGATION · {f.cohort}</span>
               <h2 style={{ fontSize: "19px", fontWeight: 800, color: "#0f172a", margin: "4px 0 6px" }}>
                 {f.headline}
               </h2>
@@ -310,16 +316,104 @@ export default function InvestigatorPage() {
               </p>
             </div>
 
-            <div style={{ textAlign: "right" }}>
-              <div style={{ fontSize: "10px", fontWeight: 800, color: "#64748b", textTransform: "uppercase" }}>Finding Lineage ID</div>
-              <code style={{ fontSize: "11.5px", fontWeight: 700, color: "#475569", background: "#f1f5f9", padding: "2px 6px", borderRadius: "4px" }}>
-                {f.id}
-              </code>
-            </div>
+            {viewMode === "audit" && (
+              <div style={{ textAlign: "right" }}>
+                <div style={{ fontSize: "10px", fontWeight: 800, color: "#64748b", textTransform: "uppercase" }}>Finding Lineage ID</div>
+                <code style={{ fontSize: "11.5px", fontWeight: 700, color: "#475569", background: "#f1f5f9", padding: "2px 6px", borderRadius: "4px" }}>
+                  {f.id}
+                </code>
+                <div style={{ marginTop: "6px" }}>
+                  <button className="text-action" style={{ fontSize: "11px" }} onClick={handleExportJSON}>
+                    <Download style={{ width: 11, height: 11, display: "inline", marginRight: 4 }} /> Export Audit JSON
+                  </button>
+                </div>
+              </div>
+            )}
           </div>
         </article>
 
-        {/* 10 STRUCTURED SECTIONS (A THROUGH J) */}
+        {viewMode === "business" ? (
+          <div style={{ display: "grid", gap: "16px" }}>
+            {/* Key Comparison Visual */}
+            <article className="workspace-surface">
+              <div className="workspace-heading">
+                <div>
+                  <span className="eyebrow">SUPPORTING EVIDENCE</span>
+                  <h3 style={{ margin: 0, fontSize: "15px", fontWeight: 800 }}>How this customer group compares</h3>
+                  <p style={{ margin: "2px 0 0", fontSize: "12px", color: "#64748b" }}>
+                    Comparing the &apos;{f.cohort}&apos; group against your company-wide average.
+                  </p>
+                </div>
+              </div>
+
+              <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(200px, 1fr))", gap: "12px", marginTop: "14px" }}>
+                <div style={{ padding: "12px 14px", background: "#f8fafc", borderRadius: "8px", border: "1px solid #e2e8f0" }}>
+                  <span style={{ fontSize: "11px", color: "#64748b", display: "block" }}>Affected Customers</span>
+                  <strong style={{ fontSize: "18px", color: "#0f172a" }}>{formatCount(f.population)}</strong>
+                  <small style={{ fontSize: "11px", color: "#64748b", display: "block" }}>{f.populationShare?.toFixed(1)}% of all customers</small>
+                </div>
+                <div style={{ padding: "12px 14px", background: isElevated ? "#fff1f2" : "#f0fdf4", borderRadius: "8px", border: `1px solid ${isElevated ? "#fecaca" : "#bbf7d0"}` }}>
+                  <span style={{ fontSize: "11px", color: "#64748b", display: "block" }}>Share Who Left in This Group</span>
+                  <strong style={{ fontSize: "18px", color: isElevated ? "#dc2626" : "#16a34a" }}>{formatPercent(f.observedChurnRate)}</strong>
+                  <small style={{ fontSize: "11px", color: isElevated ? "#dc2626" : "#16a34a", display: "block" }}>
+                    {formatCount(f.observedChurnCount)} customers left
+                  </small>
+                </div>
+                <div style={{ padding: "12px 14px", background: "#f8fafc", borderRadius: "8px", border: "1px solid #e2e8f0" }}>
+                  <span style={{ fontSize: "11px", color: "#64748b", display: "block" }}>Company-Wide Average</span>
+                  <strong style={{ fontSize: "18px", color: "#0f172a" }}>{formatPercent(baselineRate)}</strong>
+                  <small style={{ fontSize: "11px", color: "#64748b", display: "block" }}>
+                    {isElevated ? `${absDelta.toFixed(1)}% higher here` : `${absDelta.toFixed(1)}% lower here`}
+                  </small>
+                </div>
+              </div>
+            </article>
+
+            {/* Clear Business Explanation Grid */}
+            <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(320px, 1fr))", gap: "16px" }}>
+              <article className="workspace-surface" style={{ margin: 0 }}>
+                <span className="eyebrow">1. WHAT HAPPENED</span>
+                <h3 style={{ margin: "4px 0 8px", fontSize: "14px", fontWeight: 800 }}>The Clear Finding</h3>
+                <p style={{ margin: 0, fontSize: "12.5px", color: "#334155", lineHeight: 1.55 }}>
+                  {sections?.what_happened || `${formatCount(f.population)} customers in '${f.cohort}' show a ${formatPercent(f.observedChurnRate)} loss rate compared to your ${formatPercent(baselineRate)} average.`}
+                </p>
+              </article>
+
+              <article className="workspace-surface" style={{ margin: 0 }}>
+                <span className="eyebrow">2. WHY IT MATTERS</span>
+                <h3 style={{ margin: "4px 0 8px", fontSize: "14px", fontWeight: 800 }}>Business Impact</h3>
+                <p style={{ margin: 0, fontSize: "12.5px", color: "#334155", lineHeight: 1.55 }}>
+                  {sections?.why_it_matters || f.businessImplication}
+                </p>
+              </article>
+
+              <article className="workspace-surface" style={{ margin: 0, background: "#f0fdf4", border: "1px solid #bbf7d0" }}>
+                <span className="eyebrow" style={{ color: "#15803d" }}>3. PRACTICAL NEXT STEP</span>
+                <h3 style={{ margin: "4px 0 8px", fontSize: "14px", fontWeight: 800, color: "#14532d" }}>What You Should Do</h3>
+                <p style={{ margin: "0 0 12px", fontSize: "12.5px", color: "#166534", lineHeight: 1.55 }}>
+                  {sections?.what_should_happen_next || f.recommendedAction}
+                </p>
+                <button className="control-button primary" style={{ fontSize: "11.5px" }} onClick={handleStageAction}>
+                  Start Action for &apos;{f.cohort}&apos; <ArrowRight style={{ width: 13, height: 13 }} />
+                </button>
+              </article>
+
+              <article className="workspace-surface" style={{ margin: 0, background: "#fffbeb", border: "1px solid #fef3c7" }}>
+                <span className="eyebrow" style={{ color: "#92400e" }}>4. IMPORTANT LIMITATION</span>
+                <h3 style={{ margin: "4px 0 8px", fontSize: "14px", fontWeight: 800, color: "#92400e" }}>What This Does Not Prove</h3>
+                <ul style={{ margin: 0, paddingLeft: "18px", fontSize: "12px", color: "#78350f", lineHeight: 1.5 }}>
+                  {(sections?.what_the_data_does_not_establish?.length
+                    ? sections.what_the_data_does_not_establish
+                    : ["Your file shows this group loses more customers, though it cannot by itself prove the root cause (such as pricing vs. competitor offers). Testing an outreach or plan change with a small group will show whether it works."]
+                  ).map((item: string, idx: number) => (
+                    <li key={idx}>{item}</li>
+                  ))}
+                </ul>
+              </article>
+            </div>
+          </div>
+        ) : (
+        /* LEVEL 3: FULL 10 STRUCTURED AUDIT SECTIONS (A THROUGH J) */
         <div style={{ display: "grid", gap: "20px" }}>
 
           {/* ========================================================= */}
@@ -957,6 +1051,7 @@ export default function InvestigatorPage() {
           </article>
 
         </div>
+        )}
       </section>
     </VeloraShell>
   );

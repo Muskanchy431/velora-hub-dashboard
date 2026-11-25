@@ -78,6 +78,10 @@ export function DatasetManagerModal({
 
   const loadSampleMutation = trpc.dataset.loadSample.useMutation({
     onSuccess: async (result, variables) => {
+      await Promise.all([
+        utils.dataset.active.reset(),
+        utils.intelligence.activeAnalytics.reset(),
+      ]);
       await utils.invalidate();
 
       const sampleTitle = SAMPLES.find((s) => s.id === variables.sampleId)?.title || "Sample Dataset";
@@ -97,6 +101,10 @@ export function DatasetManagerModal({
 
   const removeMutation = trpc.dataset.remove.useMutation({
     onSuccess: async () => {
+      await Promise.all([
+        utils.dataset.active.reset(),
+        utils.intelligence.activeAnalytics.reset(),
+      ]);
       await utils.invalidate();
 
       toast.success("Active Dataset Removed", {

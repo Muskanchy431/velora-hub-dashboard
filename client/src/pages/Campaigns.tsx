@@ -53,25 +53,25 @@ import {
 } from "../../../server/canonicalDatasetSession";
 
 const STATUS_CONFIG: Record<ActionLifecycleState, { label: string; bg: string; fg: string; desc: string }> = {
-  DISCOVERED: { label: "DISCOVERED", bg: "#e2e8f0", fg: "#334155", desc: "Identified from dataset evidence" },
-  EVIDENCE_READY: { label: "EVIDENCE READY", bg: "#ede9fe", fg: "#6d28d9", desc: "Statistical validation confirmed" },
-  DRAFT: { label: "DRAFT", bg: "#f1f5f9", fg: "#475569", desc: "Action design in preparation" },
-  READY_FOR_DESIGN: { label: "READY FOR DESIGN", bg: "#fef3c7", fg: "#b45309", desc: "Awaiting execution parameters" },
-  READY: { label: "READY", bg: "#e0e7ff", fg: "#4338ca", desc: "Approved & staged for execution" },
-  SCHEDULED: { label: "SCHEDULED", bg: "#ede9fe", fg: "#6d28d9", desc: "Execution package generated & queued" },
-  RUNNING: { label: "RUNNING", bg: "#fef3c7", fg: "#b45309", desc: "Active intervention / live test" },
-  MEASURING: { label: "MEASURING", bg: "#e0f2fe", fg: "#0369a1", desc: "Intervention applied, measuring window active" },
-  COMPLETED: { label: "COMPLETED", bg: "#ecfdf5", fg: "#047857", desc: "Intervention window concluded" },
-  EVALUATED: { label: "EVALUATED", bg: "#dcfce7", fg: "#15803d", desc: "Holdout results measured & verified" },
-  STOPPED: { label: "STOPPED", bg: "#fee2e2", fg: "#b91c1c", desc: "Paused or discontinued" },
-  BLOCKED: { label: "BLOCKED", bg: "#fef2f2", fg: "#991b1b", desc: "Blocked by guardrail or prerequisite" },
+  DISCOVERED: { label: "SPOTTED", bg: "#e2e8f0", fg: "#334155", desc: "Found in your customer data" },
+  EVIDENCE_READY: { label: "SUPPORTED", bg: "#ede9fe", fg: "#6d28d9", desc: "Confirmed by customer numbers" },
+  DRAFT: { label: "DRAFT", bg: "#f1f5f9", fg: "#475569", desc: "Being planned" },
+  READY_FOR_DESIGN: { label: "NEEDS SETUP", bg: "#fef3c7", fg: "#b45309", desc: "Waiting for plan details" },
+  READY: { label: "READY TO START", bg: "#e0e7ff", fg: "#4338ca", desc: "Ready to run with your team" },
+  SCHEDULED: { label: "SCHEDULED", bg: "#ede9fe", fg: "#6d28d9", desc: "Scheduled to begin" },
+  RUNNING: { label: "IN PROGRESS", bg: "#fef3c7", fg: "#b45309", desc: "Currently running" },
+  MEASURING: { label: "TRACKING RESULTS", bg: "#e0f2fe", fg: "#0369a1", desc: "Checking if customers responded" },
+  COMPLETED: { label: "COMPLETED", bg: "#ecfdf5", fg: "#047857", desc: "Action finished — ready to measure impact" },
+  EVALUATED: { label: "RESULTS MEASURED", bg: "#dcfce7", fg: "#15803d", desc: "Measured whether this action helped" },
+  STOPPED: { label: "PAUSED", bg: "#fee2e2", fg: "#b91c1c", desc: "Paused or stopped" },
+  BLOCKED: { label: "ON HOLD", bg: "#fef2f2", fg: "#991b1b", desc: "Missing required details before starting" },
 };
 
 const CLASSIFICATION_CONFIG: Record<ActionClassification, { label: string; icon: typeof FlaskConical; color: string; bg: string }> = {
-  Experimental: { label: "Experimental (A/B Test)", icon: FlaskConical, color: "#b45309", bg: "#fef3c7" },
-  Operational: { label: "Operational Rollout", icon: Wrench, color: "#0369a1", bg: "#e0f2fe" },
-  Investigative: { label: "Investigative", icon: Search, color: "#7c3aed", bg: "#f3e8ff" },
-  Informational: { label: "Informational", icon: Info, color: "#475569", bg: "#f1f5f9" },
+  Experimental: { label: "Small Test Group", icon: FlaskConical, color: "#b45309", bg: "#fef3c7" },
+  Operational: { label: "Direct Rollout", icon: Wrench, color: "#0369a1", bg: "#e0f2fe" },
+  Investigative: { label: "Follow-up Check", icon: Search, color: "#7c3aed", bg: "#f3e8ff" },
+  Informational: { label: "For Your Information", icon: Info, color: "#475569", bg: "#f1f5f9" },
 };
 
 export default function Campaigns() {
@@ -383,7 +383,7 @@ export default function Campaigns() {
   };
 
   return (
-    <VeloraShell title="Actions" subtitle="Operational Decision Workspace & Governed Interventions">
+    <VeloraShell title="Actions" subtitle="Turn customer insights into real actions and track whether they helped">
       <section className="workspace workspace-page">
         {!data && !analyticsQuery.isLoading ? (
           <div className="dataset-onboarding compact">
