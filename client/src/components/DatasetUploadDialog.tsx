@@ -180,13 +180,16 @@ export function DatasetUploadDialog({ open, onOpenChange, onConfirmed, initialFi
           : file.name.endsWith(".xlsx")
           ? "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
           : "application/octet-stream");
+      const cleanMapping = Object.fromEntries(
+        Object.entries(mapping).filter(([, col]) => typeof col === "string" && col.trim().length > 0)
+      );
       const payload = encodedPayload ?? (await encodeSmartPayload(file));
       await confirmMutation.mutateAsync({
         fileName: file.name,
         contentType,
         payloadBase64: payload.payloadBase64,
         payloadEncoding: payload.payloadEncoding,
-        mapping,
+        mapping: cleanMapping,
       });
       await saveWorkspaceSnapshot({
         kind: "upload",
@@ -194,7 +197,7 @@ export function DatasetUploadDialog({ open, onOpenChange, onConfirmed, initialFi
         contentType,
         payloadBase64: payload.payloadBase64,
         payloadEncoding: payload.payloadEncoding,
-        mapping,
+        mapping: cleanMapping,
         modelTrained: false,
         updatedAt: Date.now(),
       });
@@ -276,7 +279,17 @@ export function DatasetUploadDialog({ open, onOpenChange, onConfirmed, initialFi
                       </span>
                       <select
                         value={mapping[field] ?? ""}
-                        onChange={event => setMapping(current => ({ ...current, [field]: event.target.value }))}
+                        onChange={event =>
+                          setMapping(current => {
+                            const next = { ...current };
+                            if (!event.target.value) {
+                              delete next[field];
+                            } else {
+                              next[field] = event.target.value;
+                            }
+                            return next;
+                          })
+                        }
                       >
                         <option value="">Not in file</option>
                         {selectedColumns.map((column: string) => (
