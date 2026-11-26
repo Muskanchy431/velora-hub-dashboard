@@ -1,7 +1,7 @@
-# Exclude local database, large CSV/XLSX datasets, cache, logs, and dev artifacts from Vercel deployment
+# Exclude local database, large raw datasets outside public/samples, cache, logs, and dev artifacts
 data/
 uploads/
-*.csv
+/*.csv
 *.xlsx
 *.xls
 *.zip

@@ -163,6 +163,20 @@ function enrichRetailCsvWithLineTotal(csvBuffer: Buffer): Buffer {
   return Buffer.from(XLSX.utils.sheet_to_csv(outSheet), "utf-8");
 }
 
+function resolveLocalSampleFile(fileName: string): Buffer | null {
+  const candidates = [
+    path.join(process.cwd(), "client", "public", "samples", fileName),
+    path.join(process.cwd(), "dist", "public", "samples", fileName),
+    path.join(CACHE_DIR, fileName),
+  ];
+  for (const filePath of candidates) {
+    if (fs.existsSync(filePath)) {
+      return fs.readFileSync(filePath);
+    }
+  }
+  return null;
+}
+
 /**
  * Downloads or retrieves cached buffer for sample datasets.
  */
@@ -176,14 +190,15 @@ export async function getSampleDatasetBuffer(sampleId: "telco" | "retail" | "ban
   if (!meta) throw new Error(`Unknown sample dataset ID: ${sampleId}`);
 
   if (sampleId === "telco") {
-    const cachedFile = path.join(CACHE_DIR, "Telco-Customer-Churn.csv");
-    if (fs.existsSync(cachedFile)) {
+    const localBuf = resolveLocalSampleFile("Telco-Customer-Churn.csv");
+    if (localBuf) {
       return {
         fileName: "Telco-Customer-Churn.csv",
-        buffer: fs.readFileSync(cachedFile),
+        buffer: localBuf,
         mapping: meta.suggestedMapping,
       };
     }
+    const cachedFile = path.join(CACHE_DIR, "Telco-Customer-Churn.csv");
     const res = await axios.get(meta.sourceUrl, { responseType: "arraybuffer", timeout: 30000 });
     const buf = Buffer.from(res.data);
     fs.writeFileSync(cachedFile, buf);
@@ -195,14 +210,15 @@ export async function getSampleDatasetBuffer(sampleId: "telco" | "retail" | "ban
   }
 
   if (sampleId === "bank") {
-    const cachedCsv = path.join(CACHE_DIR, "bank-additional-full.csv");
-    if (fs.existsSync(cachedCsv)) {
+    const localBuf = resolveLocalSampleFile("bank-additional-full.csv");
+    if (localBuf) {
       return {
         fileName: "bank-additional-full.csv",
-        buffer: fs.readFileSync(cachedCsv),
+        buffer: localBuf,
         mapping: meta.suggestedMapping,
       };
     }
+    const cachedCsv = path.join(CACHE_DIR, "bank-additional-full.csv");
 
     const res = await axios.get(meta.sourceUrl, { responseType: "arraybuffer", timeout: 60000 });
     const outerZipBuf = Buffer.from(res.data);
@@ -240,14 +256,11 @@ export async function getSampleDatasetBuffer(sampleId: "telco" | "retail" | "ban
   }
 
   if (sampleId === "retail") {
+    const localBuf = resolveLocalSampleFile("online_retail_II.csv");
     const cachedFile = path.join(CACHE_DIR, "online_retail_II.csv");
-    if (fs.existsSync(cachedFile)) {
-      const existingBuf = fs.readFileSync(cachedFile);
-      const firstLine = existingBuf.subarray(0, 512).toString("utf-8").split(/\r?\n/)[0] ?? "";
-      const readyBuf = firstLine.includes("LineTotal") ? existingBuf : enrichRetailCsvWithLineTotal(existingBuf);
-      if (readyBuf !== existingBuf) {
-        fs.writeFileSync(cachedFile, readyBuf);
-      }
+    if (localBuf) {
+      const firstLine = localBuf.subarray(0, 512).toString("utf-8").split(/\r?\n/)[0] ?? "";
+      const readyBuf = firstLine.includes("LineTotal") ? localBuf : enrichRetailCsvWithLineTotal(localBuf);
       return {
         fileName: "online_retail_II.csv",
         buffer: readyBuf,

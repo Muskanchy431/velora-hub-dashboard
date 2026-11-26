@@ -1,4 +1,5 @@
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { saveWorkspaceSnapshot } from "@/lib/workspaceCache";
 import { trpc } from "@/lib/trpc";
 import { CheckCircle2, Database, Loader2, UploadCloud } from "lucide-react";
 import { ChangeEvent, useMemo, useRef, useState, useEffect } from "react";
@@ -120,6 +121,17 @@ export function DatasetUploadDialog({ open, onOpenChange, onConfirmed, initialFi
     setMapping({});
     try {
       const encoded = await encodeSmartPayload(selected);
+      const isHosted =
+        typeof window !== "undefined" &&
+        window.location.hostname !== "localhost" &&
+        window.location.hostname !== "127.0.0.1";
+      if (isHosted && encoded.payloadBase64.length > 4_200_000) {
+        setFile(null);
+        toast.error("File exceeds hosted upload limit", {
+          description: `Compressed transfer size (${(encoded.payloadBase64.length / 1_000_000).toFixed(1)} MB) exceeds the 4.5 MB hosted serverless request limit. Upload a smaller CSV or sample file.`,
+        });
+        return;
+      }
       setEncodedPayload(encoded);
       const response = await profileMutation.mutateAsync({
         fileName: selected.name,
@@ -169,6 +181,16 @@ export function DatasetUploadDialog({ open, onOpenChange, onConfirmed, initialFi
         payloadBase64: payload.payloadBase64,
         payloadEncoding: payload.payloadEncoding,
         mapping,
+      });
+      await saveWorkspaceSnapshot({
+        kind: "upload",
+        fileName: file.name,
+        contentType,
+        payloadBase64: payload.payloadBase64,
+        payloadEncoding: payload.payloadEncoding,
+        mapping,
+        modelTrained: false,
+        updatedAt: Date.now(),
       });
     } catch {
       /* mutation handler shows the error */

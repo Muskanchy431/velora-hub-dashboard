@@ -19,9 +19,9 @@ export default function Settings() {
           <article className="workspace-metric">
             <span className="workspace-metric-orbit violet" />
             <div>
-              <span className="workspace-metric-label">Workspace User</span>
-              <strong>{user?.name || "Dev User"}</strong>
-              <small>{user?.email || "dev@example.com"}</small>
+              <span className="workspace-metric-label">Workspace Session</span>
+              <strong>{user?.name || "Portfolio Visitor"}</strong>
+              <small>{user?.email || "Isolated browser workspace"}</small>
             </div>
           </article>
           <article className="workspace-metric">
@@ -35,17 +35,17 @@ export default function Settings() {
           <article className="workspace-metric">
             <span className="workspace-metric-orbit amber" />
             <div>
-              <span className="workspace-metric-label">File Size Limit</span>
-              <strong>100 MB</strong>
-              <small>Max upload size</small>
+              <span className="workspace-metric-label">Upload Capacity</span>
+              <strong>4.5 MB / 100k rows</strong>
+              <small>Gzip-compressed serverless limit</small>
             </div>
           </article>
           <article className="workspace-metric">
             <span className="workspace-metric-orbit coral" />
             <div>
               <span className="workspace-metric-label">Storage Engine</span>
-              <strong>Local / Cloud</strong>
-              <small>Persistent JSON & memory</small>
+              <strong>Browser + Serverless</strong>
+              <small>Isolated IndexedDB + API compute</small>
             </div>
           </article>
         </section>

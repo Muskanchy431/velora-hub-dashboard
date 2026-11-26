@@ -95,12 +95,10 @@ export default function Campaigns() {
   const [editControlSplit, setEditControlSplit] = useState<number>(20);
 
   // Results state for evaluation
-  const [evalIncrementalRate, setEvalIncrementalRate] = useState<number>(3.8);
-  const [evalUnitCost, setEvalUnitCost] = useState<number>(15);
-  const [evalAnnualValue, setEvalAnnualValue] = useState<number>(1200);
-  const [evalTreatmentOutcome, setEvalTreatmentOutcome] = useState("Observed retention improved from 58.2% to 62.0%");
-  const [evalControlOutcome, setEvalControlOutcome] = useState("Control group observed retention remained flat at 58.1%");
-  const [evalConclusion, setEvalConclusion] = useState("Randomized holdout confirmed statistically significant retention lift. Recommend scaling.");
+  const [evalIncrementalRate, setEvalIncrementalRate] = useState<string>("");
+  const [evalUnitCost, setEvalUnitCost] = useState<string>("");
+  const [evalAnnualValue, setEvalAnnualValue] = useState<string>("");
+  const [evalConclusion, setEvalConclusion] = useState("");
 
   // Customer Action Queue States
   const [queuePage, setQueuePage] = useState(1);
@@ -120,7 +118,11 @@ export default function Campaigns() {
 
   const activeAction = useMemo(() => {
     if (!selectedActionId) return null;
-    return persistentActions.find(a => a.id === selectedActionId) ?? null;
+    const exactMatch = persistentActions.find(a => a.id === selectedActionId);
+    if (exactMatch) return exactMatch;
+    const suffix = selectedActionId.split("-").slice(2).join("-");
+    if (!suffix) return null;
+    return persistentActions.find(a => a.id.endsWith(`-${suffix}`)) ?? null;
   }, [selectedActionId, persistentActions]);
 
   const preconditionsValidation = useMemo(() => {
@@ -137,6 +139,10 @@ export default function Campaigns() {
       setEditUnitCost(activeAction.unitInterventionCost ?? "");
       setEditAnnualValue(activeAction.annualCustomerValue ?? "");
       setEditControlSplit(activeAction.controlGroupDesign?.controlSplitPct ?? 20);
+      setEvalIncrementalRate("");
+      setEvalUnitCost(activeAction.unitInterventionCost !== null && activeAction.unitInterventionCost !== undefined ? String(activeAction.unitInterventionCost) : "");
+      setEvalAnnualValue(activeAction.annualCustomerValue !== null && activeAction.annualCustomerValue !== undefined ? String(activeAction.annualCustomerValue) : "");
+      setEvalConclusion("");
     }
   }, [activeAction?.id]);
 
@@ -200,8 +206,12 @@ export default function Campaigns() {
       setEditUnitCost(activeAction.unitInterventionCost ?? "");
       setEditAnnualValue(activeAction.annualCustomerValue ?? "");
       setEditControlSplit(activeAction.controlGroupDesign?.controlSplitPct ?? 20);
-      if (activeAction.unitInterventionCost) setEvalUnitCost(activeAction.unitInterventionCost);
-      if (activeAction.annualCustomerValue) setEvalAnnualValue(activeAction.annualCustomerValue);
+      if (activeAction.unitInterventionCost !== null && activeAction.unitInterventionCost !== undefined) {
+        setEvalUnitCost(String(activeAction.unitInterventionCost));
+      }
+      if (activeAction.annualCustomerValue !== null && activeAction.annualCustomerValue !== undefined) {
+        setEvalAnnualValue(String(activeAction.annualCustomerValue));
+      }
     }
   }, [activeAction]);
 
@@ -344,11 +354,23 @@ export default function Campaigns() {
 
   const handleEvaluateSubmit = () => {
     if (!activeAction) return;
+    const trimmedLift = evalIncrementalRate.trim();
+    const parsedLift = trimmedLift !== "" ? Number(trimmedLift) : undefined;
+    if (trimmedLift !== "" && !Number.isFinite(parsedLift)) {
+      toast.error("Enter a valid numeric retention lift (percentage points) or leave blank to compute from recorded queue outcomes.");
+      return;
+    }
+    const parsedUnitCost = evalUnitCost.trim() !== "" ? Number(evalUnitCost) : null;
+    const parsedAnnualValue = evalAnnualValue.trim() !== "" ? Number(evalAnnualValue) : null;
+    if ((parsedUnitCost !== null && !Number.isFinite(parsedUnitCost)) || (parsedAnnualValue !== null && !Number.isFinite(parsedAnnualValue))) {
+      toast.error("Cost and annual value must be valid numbers.");
+      return;
+    }
     evaluateOutcomesMutation.mutate({
       actionId: activeAction.id,
-      manualLiftPp: evalIncrementalRate,
-      unitInterventionCost: evalUnitCost ? Number(evalUnitCost) : null,
-      annualCustomerValue: evalAnnualValue ? Number(evalAnnualValue) : null,
+      manualLiftPp: parsedLift,
+      unitInterventionCost: parsedUnitCost,
+      annualCustomerValue: parsedAnnualValue,
     });
   };
 
@@ -751,8 +773,9 @@ export default function Campaigns() {
                     <input 
                       type="number" 
                       step="0.1" 
+                      placeholder="Optional if queue outcomes recorded"
                       value={evalIncrementalRate} 
-                      onChange={e => setEvalIncrementalRate(Number(e.target.value))} 
+                      onChange={e => setEvalIncrementalRate(e.target.value)} 
                       style={{ width: "100%", padding: "6px 10px", borderRadius: "6px", border: "1px solid #86efac", fontSize: "11.5px" }} 
                     />
                   </div>
@@ -762,8 +785,9 @@ export default function Campaigns() {
                     </label>
                     <input 
                       type="number" 
+                      placeholder="e.g. 15"
                       value={evalUnitCost} 
-                      onChange={e => setEvalUnitCost(Number(e.target.value))} 
+                      onChange={e => setEvalUnitCost(e.target.value)} 
                       style={{ width: "100%", padding: "6px 10px", borderRadius: "6px", border: "1px solid #86efac", fontSize: "11.5px" }} 
                     />
                   </div>
@@ -773,8 +797,9 @@ export default function Campaigns() {
                     </label>
                     <input 
                       type="number" 
+                      placeholder="Optional override"
                       value={evalAnnualValue} 
-                      onChange={e => setEvalAnnualValue(Number(e.target.value))} 
+                      onChange={e => setEvalAnnualValue(e.target.value)} 
                       style={{ width: "100%", padding: "6px 10px", borderRadius: "6px", border: "1px solid #86efac", fontSize: "11.5px" }} 
                     />
                   </div>
@@ -784,6 +809,7 @@ export default function Campaigns() {
                     </label>
                     <textarea 
                       rows={2} 
+                      placeholder="Document the observed treatment vs. control conclusion..."
                       value={evalConclusion} 
                       onChange={e => setEvalConclusion(e.target.value)} 
                       style={{ width: "100%", padding: "6px 10px", borderRadius: "6px", border: "1px solid #86efac", fontSize: "11.5px" }} 

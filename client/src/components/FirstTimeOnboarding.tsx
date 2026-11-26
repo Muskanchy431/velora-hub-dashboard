@@ -1,5 +1,6 @@
 import { useState, useRef, DragEvent, ChangeEvent } from "react";
 import { trpc } from "@/lib/trpc";
+import { saveWorkspaceSnapshot } from "@/lib/workspaceCache";
 import { toast } from "sonner";
 import {
   UploadCloud,
@@ -16,6 +17,7 @@ import {
   Info,
   Loader2,
   FileUp,
+  Download,
 } from "lucide-react";
 
 interface FirstTimeOnboardingProps {
@@ -28,6 +30,8 @@ const SAMPLE_DATASET_CARDS = [
   {
     id: "telco" as SampleId,
     title: "IBM Telco Customer Churn",
+    fileName: "Telco-Customer-Churn.csv",
+    samplePath: "/samples/Telco-Customer-Churn.csv",
     badge: "Telecommunications",
     badgeColor: "#3b82f6",
     badgeBg: "#eff6ff",
@@ -46,6 +50,8 @@ const SAMPLE_DATASET_CARDS = [
   {
     id: "retail" as SampleId,
     title: "UCI Online Retail II",
+    fileName: "online_retail_II.csv",
+    samplePath: "/samples/online_retail_II.csv",
     badge: "E-commerce & Retail",
     badgeColor: "#10b981",
     badgeBg: "#ecfdf5",
@@ -66,6 +72,8 @@ const SAMPLE_DATASET_CARDS = [
     id: "bank" as SampleId,
     title: "UCI Bank Marketing",
     subTitle: "bank-additional-full.csv",
+    fileName: "bank-additional-full.csv",
+    samplePath: "/samples/bank-additional-full.csv",
     badge: "Banking & Financial Services",
     badgeColor: "#8b5cf6",
     badgeBg: "#f5f3ff",
@@ -93,6 +101,7 @@ const LOADING_STEPS = [
 export function FirstTimeOnboarding({ onOpenUploadDialog }: FirstTimeOnboardingProps) {
   const [isDragging, setIsDragging] = useState(false);
   const [loadingSample, setLoadingSample] = useState<SampleId | null>(null);
+  const [preparingSampleUpload, setPreparingSampleUpload] = useState<SampleId | null>(null);
   const [loadingStepIdx, setLoadingStepIdx] = useState(0);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
@@ -100,6 +109,12 @@ export function FirstTimeOnboarding({ onOpenUploadDialog }: FirstTimeOnboardingP
 
   const loadSampleMutation = trpc.dataset.loadSample.useMutation({
     onSuccess: async (result, variables) => {
+      await saveWorkspaceSnapshot({
+        kind: "sample",
+        sampleId: variables.sampleId,
+        modelTrained: false,
+        updatedAt: Date.now(),
+      });
       await utils.invalidate();
 
       const sampleTitle = SAMPLE_DATASET_CARDS.find((s) => s.id === variables.sampleId)?.title || "Sample Dataset";
@@ -143,7 +158,7 @@ export function FirstTimeOnboarding({ onOpenUploadDialog }: FirstTimeOnboardingP
   };
 
   const handleLoadSample = (sampleId: SampleId) => {
-    if (loadingSample) return;
+    if (loadingSample || preparingSampleUpload) return;
     setLoadingSample(sampleId);
     setLoadingStepIdx(0);
 
@@ -156,6 +171,26 @@ export function FirstTimeOnboarding({ onOpenUploadDialog }: FirstTimeOnboardingP
     }, 1200);
 
     loadSampleMutation.mutate({ sampleId });
+  };
+
+  const handleUploadSampleFile = async (card: (typeof SAMPLE_DATASET_CARDS)[number]) => {
+    if (loadingSample || preparingSampleUpload) return;
+    setPreparingSampleUpload(card.id);
+    try {
+      const response = await fetch(card.samplePath);
+      if (!response.ok) {
+        throw new Error(`Failed to fetch ${card.fileName} (${response.status})`);
+      }
+      const blob = await response.blob();
+      const file = new File([blob], card.fileName, { type: "text/csv" });
+      onOpenUploadDialog(file);
+    } catch (err) {
+      toast.error("Unable to open sample file in upload dialog", {
+        description: err instanceof Error ? err.message : "Download the CSV and upload it manually.",
+      });
+    } finally {
+      setPreparingSampleUpload(null);
+    }
   };
 
   return (
@@ -203,7 +238,7 @@ export function FirstTimeOnboarding({ onOpenUploadDialog }: FirstTimeOnboardingP
               Upload Your Dataset
             </h3>
             <p style={{ margin: 0, fontSize: "12px", color: "#64748b" }}>
-              Supported formats: CSV, XLSX, XLS, TSV, JSON (up to 100 MB)
+              Supported formats: CSV, XLSX, XLS, TSV, JSON (up to 4.5 MB compressed transfer / 100k rows)
             </p>
           </div>
         </div>
@@ -379,7 +414,7 @@ export function FirstTimeOnboarding({ onOpenUploadDialog }: FirstTimeOnboardingP
                       fontWeight: 700,
                     }}
                     onClick={() => handleLoadSample(card.id)}
-                    disabled={Boolean(loadingSample)}
+                    disabled={Boolean(loadingSample || preparingSampleUpload)}
                   >
                     {isLoadingThis ? (
                       <>
@@ -392,6 +427,48 @@ export function FirstTimeOnboarding({ onOpenUploadDialog }: FirstTimeOnboardingP
                       </>
                     )}
                   </button>
+
+                  <div
+                    style={{
+                      display: "grid",
+                      gridTemplateColumns: "1fr 1fr",
+                      gap: "8px",
+                      marginTop: "8px",
+                    }}
+                  >
+                    <a
+                      href={card.samplePath}
+                      download={card.fileName}
+                      className="control-button"
+                      style={{
+                        justifyContent: "center",
+                        fontSize: "11px",
+                        padding: "6px 10px",
+                        textDecoration: "none",
+                      }}
+                    >
+                      <Download style={{ width: 12, height: 12 }} />
+                      Download CSV
+                    </a>
+                    <button
+                      type="button"
+                      className="control-button"
+                      style={{
+                        justifyContent: "center",
+                        fontSize: "11px",
+                        padding: "6px 10px",
+                      }}
+                      onClick={() => handleUploadSampleFile(card)}
+                      disabled={Boolean(loadingSample || preparingSampleUpload)}
+                    >
+                      {preparingSampleUpload === card.id ? (
+                        <Loader2 className="animate-spin" style={{ width: 12, height: 12 }} />
+                      ) : (
+                        <FileUp style={{ width: 12, height: 12 }} />
+                      )}
+                      Upload &amp; Map
+                    </button>
+                  </div>
 
                   {card.directDownload && (
                     <div style={{ textAlign: "center", marginTop: "8px" }}>

@@ -36,8 +36,9 @@ export async function storagePut(
   if (!forgeConfig) {
     // Local / serverless tmp fallback: save to uploads folder
     const isServerless = Boolean(process.env.VERCEL || process.env.AWS_LAMBDA_FUNCTION_NAME);
-    const uploadsDir = isServerless
-      ? path.join(os.tmpdir(), "velora-uploads")
+    const isTestEnv = Boolean(process.env.VITEST || process.env.NODE_ENV === "test");
+    const uploadsDir = (isServerless || isTestEnv)
+      ? path.join(os.tmpdir(), isTestEnv ? "velora-test-uploads" : "velora-uploads")
       : path.join(process.cwd(), "uploads");
     const filePath = path.join(uploadsDir, key);
     const dir = path.dirname(filePath);

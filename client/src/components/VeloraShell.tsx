@@ -18,11 +18,12 @@ import {
   Trash2,
   UsersRound,
 } from "lucide-react";
-import { ReactNode, useState, useMemo } from "react";
+import { ReactNode, useState, useMemo, useEffect, useRef } from "react";
 import { toast } from "sonner";
 import { useLocation } from "wouter";
 import { useAuth } from "@/_core/hooks/useAuth";
 import { trpc } from "@/lib/trpc";
+import { clearWorkspaceSnapshot, loadWorkspaceSnapshot } from "@/lib/workspaceCache";
 import { DatasetManagerModal } from "./DatasetManagerModal";
 import { DatasetUploadDialog } from "./DatasetUploadDialog";
 
@@ -52,7 +53,52 @@ export function VeloraShell({ title, subtitle, children }: { title: string; subt
   const [uploadOpen, setUploadOpen] = useState(false);
 
   const { user, isAuthenticated } = useAuth();
+  const utils = trpc.useUtils();
   const activeDataset = trpc.dataset.active.useQuery(undefined, { enabled: isAuthenticated });
+  const loadSampleMutation = trpc.dataset.loadSample.useMutation();
+  const confirmUploadMutation = trpc.dataset.confirm.useMutation();
+  const trainModelMutation = trpc.model.train.useMutation();
+  const rehydratedRef = useRef(false);
+
+  useEffect(() => {
+    if (!isAuthenticated || !activeDataset.isFetched || activeDataset.data || rehydratedRef.current) {
+      return;
+    }
+    rehydratedRef.current = true;
+    let cancelled = false;
+
+    (async () => {
+      const snapshot = await loadWorkspaceSnapshot();
+      if (cancelled || !snapshot) return;
+
+      try {
+        if (snapshot.kind === "sample") {
+          await loadSampleMutation.mutateAsync({ sampleId: snapshot.sampleId });
+        } else if (snapshot.kind === "upload") {
+          await confirmUploadMutation.mutateAsync({
+            fileName: snapshot.fileName,
+            contentType: snapshot.contentType,
+            payloadBase64: snapshot.payloadBase64,
+            payloadEncoding: snapshot.payloadEncoding,
+            mapping: snapshot.mapping,
+          });
+        }
+        if (snapshot.modelTrained) {
+          await trainModelMutation.mutateAsync();
+        }
+        if (!cancelled) {
+          await utils.invalidate();
+        }
+      } catch {
+        await clearWorkspaceSnapshot();
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [isAuthenticated, activeDataset.isFetched, activeDataset.data]);
+
   const navigate = (label: string, path: string) => {
     if (!path) {
       toast.message(`${label} will activate when its required dataset fields are available.`, { description: "Upload a dataset from Overview to begin." });
@@ -61,8 +107,9 @@ export function VeloraShell({ title, subtitle, children }: { title: string; subt
     setLocation(path);
     setOpen(false);
   };
-  const userName = user?.name || "Enterprise Administrator";
-  const userInitials = userName.split(" ").map(n => n[0]).join("").slice(0, 2).toUpperCase() || "EA";
+  const userName = user?.name || "Portfolio Visitor";
+  const userInitials = userName.split(" ").map(n => n[0]).join("").slice(0, 2).toUpperCase() || "PV";
+  const userRoleLabel = user?.loginMethod === "portfolio-demo" ? "Demo" : user?.role === "admin" ? "Admin" : "Workspace";
 
   const qualityScore = useMemo(() => {
     const quality = activeDataset.data?.quality as { columnMissingRates?: Array<{ column: string; missingRate: number }> } | null;
@@ -119,11 +166,11 @@ export function VeloraShell({ title, subtitle, children }: { title: string; subt
               <span className="side-submeta" style={{ fontSize: "9.5px", color: "#94a3b8" }}>Governed Decision Platform</span>
             </div>
           </div>
-          <button className="profile-card" onClick={() => toast.message(userName, { description: "Administrator profile menu." })}>
+          <button className="profile-card" onClick={() => navigate("Settings", "/settings")}>
             <span className="avatar">{userInitials}</span>
             <span>
               <span className="side-meta">{userName}</span>
-              <span className="side-submeta">Admin</span>
+              <span className="side-submeta">{userRoleLabel}</span>
             </span>
             <ChevronDown className="profile-chevron" size={15} />
           </button>

@@ -78,9 +78,9 @@ const aliases: Record<DatasetField, string[]> = {
   name: ["name", "customer name", "customername", "customer_name", "full name", "fullname", "full_name", "client name", "client_name", "first name", "firstname", "display name", "user name"],
   email: ["email", "email address", "emailaddress", "email_address", "e mail", "mail", "contact email"],
   date: ["date", "transaction date", "transactiondate", "transaction_date", "order date", "orderdate", "order_date", "event date", "eventdate", "activity date", "created at", "createdat", "created_at", "timestamp", "signup date"],
-  revenue: ["revenue", "amount", "total amount", "totalamount", "total_amount", "sales", "sale amount", "order value", "transaction value", "spend", "charges", "charge", "price", "mrr", "arr", "total"],
+  revenue: ["line total", "linetotal", "line_total", "revenue", "amount", "total amount", "totalamount", "total_amount", "sales", "sale amount", "order value", "transaction value", "spend", "charges", "charge", "price", "mrr", "arr", "total"],
   monthlyCharges: ["monthly charges", "monthly charge", "monthlycharges", "monthly_charges", "recurring revenue", "recurring charge"],
-  totalCharges: ["total charges", "total charge", "totalcharges", "total_charges", "cumulative revenue", "lifetime revenue", "total spend"],
+  totalCharges: ["total charges", "total charge", "totalcharges", "total_charges", "line total", "linetotal", "line_total", "cumulative revenue", "lifetime revenue", "total spend"],
   contract: ["contract", "contract type", "commitment", "commitment type", "term", "subscription plan"],
   tenure: ["tenure", "tenure months", "months active", "customer tenure", "tenure_months", "months"],
   internetService: ["internet service", "internetservice", "internet_service", "service type", "service"],
@@ -143,15 +143,17 @@ function semanticMatch(header: string) {
     tokens.some(token => NON_MONETARY_INDICATORS.has(token)) ||
     /\b(?:idx|index|euribor|cpi)\b/i.test(normalized);
 
-  const exact = (Object.entries(aliases) as Array<[DatasetField, string[]]>).find(([field, values]) => {
-    if (hasNonMonetaryIndicator && MONETARY_FIELDS.has(field)) return false;
-    return values.includes(normalized);
-  });
-  if (exact) return { field: exact[0], confidence: "high" as const };
+  for (const [field, values] of Object.entries(aliases) as Array<[DatasetField, string[]]>) {
+    if (hasNonMonetaryIndicator && MONETARY_FIELDS.has(field)) continue;
+    const exactIdx = values.indexOf(normalized);
+    if (exactIdx !== -1) {
+      return { field, confidence: "high" as const, priority: exactIdx };
+    }
+  }
 
-  const partial = (Object.entries(aliases) as Array<[DatasetField, string[]]>).find(([field, values]) => {
-    if (hasNonMonetaryIndicator && MONETARY_FIELDS.has(field)) return false;
-    return values.some(value => {
+  for (const [field, values] of Object.entries(aliases) as Array<[DatasetField, string[]]>) {
+    if (hasNonMonetaryIndicator && MONETARY_FIELDS.has(field)) continue;
+    const partialIdx = values.findIndex(value => {
       if (value.includes(" ")) {
         return new RegExp(`(?:^| )${escapeRegExp(value)}(?:$| )`).test(normalized);
       }
@@ -159,8 +161,12 @@ function semanticMatch(header: string) {
       if (tokens.includes(value)) return true;
       return value.length >= 5 && (normalized.startsWith(value) || normalized.endsWith(value));
     });
-  });
-  return partial ? { field: partial[0], confidence: "medium" as const } : null;
+    if (partialIdx !== -1) {
+      return { field, confidence: "medium" as const, priority: 1000 + partialIdx };
+    }
+  }
+
+  return null;
 }
 
 export function parseDatasetSpreadsheet(fileName: string, buffer: Buffer) {
@@ -176,6 +182,7 @@ export function parseDatasetSpreadsheet(fileName: string, buffer: Buffer) {
 
 export function profileDataset(rows: DatasetRow[]) {
   const headers = Array.from(new Set(rows.flatMap(row => Object.keys(row)))).filter(h => h && h.trim().length > 0);
+  const matchScores = new Map<string, number>();
   const columns: ColumnProfile[] = headers.map(name => {
     const values = rows.map(row => row[name]).filter(value => textValue(value));
     const textValues = values.map(textValue);
@@ -183,6 +190,7 @@ export function profileDataset(rows: DatasetRow[]) {
     const dateShare = values.length ? values.filter(value => parseDate(value) !== null).length / values.length : 0;
     const booleanShare = values.length ? values.filter(value => parseBoolean(value) !== null).length / values.length : 0;
     const suggested = semanticMatch(name);
+    if (suggested) matchScores.set(name, suggested.priority);
     const inferredType = numericShare >= 0.8 ? "number" : dateShare >= 0.8 ? "date" : booleanShare >= 0.8 ? "boolean" : "text";
     return {
       name,
@@ -196,7 +204,17 @@ export function profileDataset(rows: DatasetRow[]) {
     };
   });
   const mapping = columns.reduce<DatasetMapping>((result, column) => {
-    if (column.suggestedField && !result[column.suggestedField]) result[column.suggestedField] = column.name;
+    if (!column.suggestedField) return result;
+    const currentCol = result[column.suggestedField];
+    if (!currentCol) {
+      result[column.suggestedField] = column.name;
+    } else {
+      const prevScore = matchScores.get(currentCol) ?? Number.MAX_SAFE_INTEGER;
+      const nextScore = matchScores.get(column.name) ?? Number.MAX_SAFE_INTEGER;
+      if (nextScore < prevScore) {
+        result[column.suggestedField] = column.name;
+      }
+    }
     return result;
   }, {});
 

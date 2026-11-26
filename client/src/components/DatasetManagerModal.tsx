@@ -11,6 +11,7 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import { trpc } from "@/lib/trpc";
+import { clearWorkspaceSnapshot, saveWorkspaceSnapshot } from "@/lib/workspaceCache";
 import { toast } from "sonner";
 import { useLocation } from "wouter";
 import {
@@ -78,6 +79,12 @@ export function DatasetManagerModal({
 
   const loadSampleMutation = trpc.dataset.loadSample.useMutation({
     onSuccess: async (result, variables) => {
+      await saveWorkspaceSnapshot({
+        kind: "sample",
+        sampleId: variables.sampleId,
+        modelTrained: false,
+        updatedAt: Date.now(),
+      });
       await Promise.all([
         utils.dataset.active.reset(),
         utils.intelligence.activeAnalytics.reset(),
@@ -86,7 +93,7 @@ export function DatasetManagerModal({
 
       const sampleTitle = SAMPLES.find((s) => s.id === variables.sampleId)?.title || "Sample Dataset";
       toast.success(`${sampleTitle} Activated`, {
-        description: `${result.customerCount.toLocaleString()} customer entities derived from ${result.rowCount.toLocaleString()} records.`,
+        description: `${result.customerCount.toLocaleString()} customer entities derived from ${result.rowCount.toLocaleString()} records. Zero simulated metrics.`,
       });
       setLoadingSample(null);
       onReplaceOpenChange(false);
@@ -101,6 +108,7 @@ export function DatasetManagerModal({
 
   const removeMutation = trpc.dataset.remove.useMutation({
     onSuccess: async () => {
+      await clearWorkspaceSnapshot();
       await Promise.all([
         utils.dataset.active.reset(),
         utils.intelligence.activeAnalytics.reset(),

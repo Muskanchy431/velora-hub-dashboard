@@ -1,6 +1,7 @@
 import { VeloraShell } from "@/components/VeloraShell";
 import { MetricExplainer } from "@/components/MetricExplainer";
 import { useAuth } from "@/_core/hooks/useAuth";
+import { updateWorkspaceModelTrained } from "@/lib/workspaceCache";
 import { trpc } from "@/lib/trpc";
 import {
   Activity,
@@ -83,7 +84,8 @@ export default function Predictions() {
   );
 
   const trainMutation = trpc.model.train.useMutation({
-    onSuccess: (res) => {
+    onSuccess: async (res) => {
+      await updateWorkspaceModelTrained(true);
       utils.model.status.invalidate();
       utils.model.predictions.invalidate();
       toast.success("Predictions Ready", {
