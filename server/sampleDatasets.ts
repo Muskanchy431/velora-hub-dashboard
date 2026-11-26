@@ -146,7 +146,7 @@ async function extractZipBufferSafely(zipEntry: JSZip.JSZipObject, label: string
 }
 
 function enrichRetailCsvWithLineTotal(csvBuffer: Buffer): Buffer {
-  const wb = XLSX.read(csvBuffer, { type: "buffer", raw: true, cellFormula: false, cellHTML: false, sheetRows: 50_005 });
+  const wb = XLSX.read(csvBuffer, { type: "buffer", raw: true, cellFormula: false, cellHTML: false, cellNF: false, cellStyles: false, WTF: false, sheetRows: 50_005 });
   const sheetName = wb.SheetNames[0];
   if (!sheetName) return csvBuffer;
   const rows = XLSX.utils.sheet_to_json<Record<string, unknown>>(wb.Sheets[sheetName], { defval: "" });

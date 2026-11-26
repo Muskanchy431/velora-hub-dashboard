@@ -1,4 +1,4 @@
-import * as XLSX from "xlsx";
+import { parseSpreadsheetSafely } from "./safeSpreadsheet";
 import type { DatasetCapabilityProfile } from "./evidenceEngine";
 
 export type DatasetRow = Record<string, unknown>;
@@ -101,7 +101,6 @@ const NON_MONETARY_INDICATORS = new Set([
   "percent", "percentage", "variance", "var", "conf", "employed",
   "count", "qty", "quantity", "days", "age", "duration", "score", "flag", "code", "id",
 ]);
-const BLOCKED_KEYS = new Set(["__proto__", "constructor", "prototype"]);
 
 function normalizeHeader(value: string) {
   return value.trim().toLowerCase().replace(/[._-]+/g, " ").replace(/\s+/g, " ");
@@ -109,21 +108,6 @@ function normalizeHeader(value: string) {
 
 function escapeRegExp(value: string) {
   return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-}
-
-function sanitizeRowObject(raw: unknown): DatasetRow {
-  const safe: DatasetRow = {};
-  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return safe;
-  for (const [key, val] of Object.entries(raw as Record<string, unknown>)) {
-    if (BLOCKED_KEYS.has(key)) continue;
-    Object.defineProperty(safe, key, {
-      value: val,
-      enumerable: true,
-      writable: true,
-      configurable: true,
-    });
-  }
-  return safe;
 }
 
 function textValue(value: unknown) {
@@ -180,50 +164,12 @@ function semanticMatch(header: string) {
 }
 
 export function parseDatasetSpreadsheet(fileName: string, buffer: Buffer) {
-  const extension = fileName.toLowerCase().split(".").pop() ?? "";
-  if (!["csv", "xlsx", "xls", "tsv", "txt", "json"].includes(extension)) {
-    throw new Error("Supported formats: .csv, .xlsx, .xls, .tsv, .txt, .json");
-  }
-
-  let rows: DatasetRow[] = [];
-
-  if (extension === "json") {
-    try {
-      const text = buffer.toString("utf-8").replace(/^\uFEFF/, "");
-      const parsed = JSON.parse(text);
-      const rawRows = Array.isArray(parsed) ? parsed : Array.isArray(parsed?.data) ? parsed.data : Array.isArray(parsed?.rows) ? parsed.rows : [parsed];
-      rows = rawRows.map(sanitizeRowObject);
-    } catch (e: any) {
-      throw new Error(`Invalid JSON dataset format: ${e.message}`);
-    }
-  } else {
-    try {
-      const workbook = XLSX.read(buffer, {
-        type: "buffer",
-        raw: true,
-        cellFormula: false,
-        cellHTML: false,
-        cellNF: false,
-        sheetRows: 100_005,
-      });
-      const firstSheet = workbook.SheetNames[0];
-      if (!firstSheet) throw new Error("The uploaded spreadsheet does not contain a worksheet.");
-      const rawRows = XLSX.utils.sheet_to_json<DatasetRow>(workbook.Sheets[firstSheet], { defval: "" });
-      rows = rawRows.map(sanitizeRowObject);
-    } catch (e: any) {
-      throw new Error(`Failed to parse spreadsheet: ${e.message || "Invalid file format"}`);
-    }
-  }
-
-  // Filter out completely blank rows
-  rows = rows.filter(row => row && typeof row === "object" && Object.values(row).some(v => textValue(v) !== ""));
+  const rows = parseSpreadsheetSafely(fileName, buffer, {
+    maxRows: 100_000,
+    allowedExtensions: ["csv", "xlsx", "xls", "tsv", "txt", "json"],
+  }).filter(row => row && typeof row === "object" && Object.values(row).some(v => textValue(v) !== ""));
 
   if (!rows.length) throw new Error("The uploaded file does not contain any data rows.");
-  
-  // Support full enterprise datasets up to 100,000 records
-  if (rows.length > 100_000) {
-    rows = rows.slice(0, 100_000);
-  }
 
   return rows;
 }

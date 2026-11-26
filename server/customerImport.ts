@@ -1,4 +1,4 @@
-import * as XLSX from "xlsx";
+import { parseSpreadsheetSafely } from "./safeSpreadsheet";
 
 export type ImportedCustomer = {
   externalId: string;
@@ -92,11 +92,9 @@ export function validateCustomerRows(rows: RawRow[]) {
 }
 
 export function parseCustomerSpreadsheet(fileName: string, buffer: Buffer) {
-  const extension = fileName.toLowerCase().split(".").pop();
-  if (extension !== "csv" && extension !== "xlsx") throw new Error("Only .csv and .xlsx files are supported.");
-  const workbook = XLSX.read(buffer, { type: "buffer", raw: true });
-  const firstSheet = workbook.SheetNames[0];
-  if (!firstSheet) throw new Error("The uploaded spreadsheet does not contain a worksheet.");
-  const rows = XLSX.utils.sheet_to_json<RawRow>(workbook.Sheets[firstSheet], { defval: "" });
+  const rows = parseSpreadsheetSafely(fileName, buffer, {
+    maxRows: 10_000,
+    allowedExtensions: ["csv", "xlsx"],
+  });
   return validateCustomerRows(rows);
 }

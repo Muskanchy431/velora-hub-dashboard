@@ -1,8 +1,10 @@
 import fs from "fs";
 import zlib from "zlib";
+import * as XLSX from "xlsx";
 import { describe, it, expect, afterEach } from "vitest";
 import { appRouter } from "./routers";
 import { parseDatasetSpreadsheet, profileDataset, deriveCustomers } from "./datasetPipeline";
+import { parseCustomerSpreadsheet } from "./customerImport";
 import { removeActiveDataset } from "./db";
 
 function makeCaller(openId: string) {
@@ -137,5 +139,38 @@ describe("Production Release Security & Analytical Accuracy Audit", () => {
 
     const derived = deriveCustomers(parsedRows, { customerId: "Customer_ID", segment: "Segment" });
     expect(derived[0].externalId).toBe("C-1");
+  });
+
+  it("6. Enforces XLSX/XLS magic signatures, parses quoted CSV without XLSX, and strips __proto__ Excel headers", () => {
+    // Disguised XML/XLML smuggled with .xlsx or .xls extension must be blocked before XLSX.read
+    const smuggledXml = Buffer.from('<?xml version="1.0"?><Workbook><Worksheet ss:Name="Sheet1"/></Workbook>', "utf-8");
+    expect(() => parseDatasetSpreadsheet("smuggled.xlsx", smuggledXml)).toThrow(/signature|OpenXML/i);
+    expect(() => parseDatasetSpreadsheet("smuggled.xls", smuggledXml)).toThrow(/signature|Excel 97-2003/i);
+    expect(() => parseCustomerSpreadsheet("smuggled.xlsx", smuggledXml)).toThrow(/signature|OpenXML/i);
+
+    // Genuine OpenXML .xlsx with malicious __proto__ / constructor header must parse safely via array-mode
+    const wb = XLSX.utils.book_new();
+    const ws = XLSX.utils.aoa_to_sheet([
+      ["Customer ID", "Name", "Segment", "Risk Score", "__proto__", "constructor"],
+      ["C-77", "Nina Patel", "Enterprise", 85, "evil", "bad"],
+    ]);
+    XLSX.utils.book_append_sheet(wb, ws, "Customers");
+    const xlsxBuf = XLSX.write(wb, { type: "buffer", bookType: "xlsx" }) as Buffer;
+
+    const parsedDatasetRows = parseDatasetSpreadsheet("customers.xlsx", xlsxBuf);
+    expect(parsedDatasetRows).toHaveLength(1);
+    expect(parsedDatasetRows[0]["Customer ID"]).toBe("C-77");
+    expect(Object.prototype.hasOwnProperty.call(parsedDatasetRows[0], "__proto__")).toBe(false);
+    expect(Object.prototype.hasOwnProperty.call(parsedDatasetRows[0], "constructor")).toBe(false);
+    expect(({} as any).polluted).toBeUndefined();
+
+    const importedCustomers = parseCustomerSpreadsheet("customers.xlsx", xlsxBuf);
+    expect(importedCustomers).toHaveLength(1);
+    expect(importedCustomers[0]).toMatchObject({ externalId: "C-77", name: "Nina Patel", segment: "Enterprise", riskScore: 85 });
+
+    // RFC-4180 delimited text with quoted commas & escaped quotes
+    const quotedCsv = Buffer.from('customer_id,name,segment\r\n"C-88","Doe, ""Jane""",Enterprise\r\n', "utf-8");
+    const csvRows = parseDatasetSpreadsheet("quoted.csv", quotedCsv);
+    expect(csvRows).toEqual([{ customer_id: "C-88", name: 'Doe, "Jane"', segment: "Enterprise" }]);
   });
 });
