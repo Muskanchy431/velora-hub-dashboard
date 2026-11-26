@@ -111,6 +111,10 @@ export function DatasetUploadDialog({ open, onOpenChange, onConfirmed, initialFi
       toast.error("Choose a .csv, .xlsx, .xls, .tsv, .txt, or .json file.");
       return;
     }
+    if (selected.size === 0) {
+      toast.error("The selected file is empty (0 bytes).");
+      return;
+    }
     if (selected.size > 100_000_000) {
       toast.error("The file must be 100 MB or smaller.");
       return;
@@ -141,7 +145,8 @@ export function DatasetUploadDialog({ open, onOpenChange, onConfirmed, initialFi
       setPreview(response);
       setMapping(response.suggestedMapping as Record<string, string>);
     } catch {
-      /* mutation handler shows the error */
+      setFile(null);
+      setEncodedPayload(null);
     }
   };
 
@@ -153,6 +158,7 @@ export function DatasetUploadDialog({ open, onOpenChange, onConfirmed, initialFi
 
   const selectFile = async (event: ChangeEvent<HTMLInputElement>) => {
     const selected = event.target.files?.[0] ?? null;
+    event.target.value = "";
     if (!selected) return;
     await processFile(selected);
   };

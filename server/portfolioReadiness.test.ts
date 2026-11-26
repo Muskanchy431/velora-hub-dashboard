@@ -1,5 +1,7 @@
 import fs from "fs";
 import zlib from "zlib";
+import superjson from "superjson";
+import { transformResult } from "@trpc/server/unstable-core-do-not-import";
 import { describe, it, expect, afterEach } from "vitest";
 import { createContext } from "./_core/context";
 import { ENV } from "./_core/env";
@@ -253,5 +255,93 @@ describe("Portfolio Readiness, Per-Visitor Isolation & Direct Upload Verificatio
     const view = await caller.intelligence.activeAnalytics();
     expect(view!.analytics.totalRevenue).toBeCloseTo(175, 2);
     expect(Number.isNaN(view!.analytics.churnRate ?? 0)).toBe(false);
+  });
+
+  it("5. Uploads custom CSV schemas with missing values cleanly and preserves readable superjson errors", async () => {
+    const openId = "visitor_custom_csv";
+    createdOpenIds.add(openId);
+
+    const caller = appRouter.createCaller({
+      req: { headers: {} } as any,
+      res: {} as any,
+      user: {
+        id: 3,
+        openId,
+        name: "Portfolio Visitor",
+        email: null,
+        loginMethod: "portfolio-demo",
+        role: "user",
+        createdAt: new Date(),
+        updatedAt: new Date(),
+        lastSignedIn: new Date(),
+      },
+    });
+
+    // Custom CSV with unfamiliar column names + missing value
+    const customCsv = [
+      "acct_code,full_name,plan_tier,monthly_spend,left_service",
+      "CUST-101,Asha Rao,Pro,129.50,No",
+      "CUST-102,Devon Lee,Starter,49.00,Yes",
+      "CUST-103,Mina Chen,,89.25,No",
+    ].join("\n");
+    const encodedCustom = Buffer.from(customCsv, "utf-8").toString("base64");
+
+    const preview = await caller.dataset.preview({
+      fileName: "custom_accounts.csv",
+      payloadBase64: encodedCustom,
+      payloadEncoding: "base64",
+    });
+    expect(preview.rowCount).toBe(3);
+
+    const confirmed = await caller.dataset.confirm({
+      fileName: "custom_accounts.csv",
+      payloadBase64: encodedCustom,
+      payloadEncoding: "base64",
+      mapping: {
+        customerId: "acct_code",
+        name: "full_name",
+        segment: "plan_tier",
+        revenue: "monthly_spend",
+        churned: "left_service",
+      },
+    });
+    expect(confirmed.customerCount).toBe(3);
+
+    const view = await caller.intelligence.activeAnalytics();
+    expect(view!.analytics.totalCustomers).toBe(3);
+    expect(view!.analytics.totalRevenue).toBeCloseTo(267.75, 2);
+    expect(view!.analytics.churnRate).toBeCloseTo(33.33, 1);
+
+    // Header-only CSV and binary-as-CSV must throw explicit readable messages
+    await expect(
+      caller.dataset.preview({
+        fileName: "headers_only.csv",
+        payloadBase64: Buffer.from("acct_code,monthly_spend\n", "utf-8").toString("base64"),
+        payloadEncoding: "base64",
+      })
+    ).rejects.toThrow(/does not contain any data rows/i);
+
+    await expect(
+      caller.dataset.preview({
+        fileName: "binary_fake.csv",
+        payloadBase64: Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x00, 0x00, 0x01, 0x02]).toString("base64"),
+        payloadEncoding: "base64",
+      })
+    ).rejects.toThrow(/binary or unsupported encoding/i);
+
+    // Verify client synthetic superjson error envelope deserializes via tRPC transformResult cleanly
+    const syntheticEnvelope = {
+      error: superjson.serialize({
+        message: "A server error has occurred FUNCTION_INVOCATION_FAILED",
+        code: -32603,
+        data: { code: "INTERNAL_SERVER_ERROR", httpStatus: 500 },
+      }),
+    };
+    const transformed = transformResult(syntheticEnvelope as any, superjson);
+    expect(transformed.ok).toBe(false);
+    if (!transformed.ok) {
+      expect(transformed.error.error.message).toContain("FUNCTION_INVOCATION_FAILED");
+      expect(transformed.error.error.code).toBe(-32603);
+    }
   });
 });

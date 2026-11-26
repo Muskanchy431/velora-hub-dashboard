@@ -124,7 +124,13 @@ function detectDelimiter(text: string, extension: string): string {
 }
 
 function parseDelimitedText(buffer: Buffer, extension: string, maxRows: number): SafeSpreadsheetRow[] {
-  const text = buffer.toString("utf-8").replace(/^\uFEFF/, "");
+  const isUtf16Le = buffer.length >= 2 && buffer[0] === 0xff && buffer[1] === 0xfe;
+  const text = isUtf16Le
+    ? buffer.subarray(2).toString("utf16le").replace(/^\uFEFF/, "")
+    : buffer.toString("utf-8").replace(/^\uFEFF/, "");
+  if (text.includes("\u0000")) {
+    throw new Error("Invalid text dataset: binary or unsupported encoding detected. Please upload a valid UTF-8 CSV, TSV, or spreadsheet file.");
+  }
   const delimiter = detectDelimiter(text, extension);
 
   const matrix: string[][] = [];
