@@ -1,6 +1,6 @@
 import { and, desc, eq, sql } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/mysql2";
-import { customerProfiles, datasetCustomerProfiles, datasetRows, datasets, InsertUser, users } from "../drizzle/schema";
+import { customerProfiles, Dataset, datasetCustomerProfiles, datasetRows, datasets, InsertUser, users } from "../drizzle/schema";
 import type { DatasetMapping, DerivedCustomer } from "./datasetPipeline";
 import type { 
   ActionEntity, 
@@ -21,10 +21,14 @@ import path from "path";
 let _db: ReturnType<typeof drizzle> | null = null;
 
 const isServerless = Boolean(process.env.VERCEL || process.env.AWS_LAMBDA_FUNCTION_NAME);
-const DATA_DIR = isServerless
-  ? path.join(os.tmpdir(), "velora-data")
+const isTestEnv = Boolean(process.env.VITEST || process.env.NODE_ENV === "test");
+const DATA_DIR = (isServerless || isTestEnv)
+  ? path.join(os.tmpdir(), isTestEnv ? "velora-test-data" : "velora-data")
   : path.join(process.cwd(), "data");
-const LOCAL_DB_FILE = path.join(DATA_DIR, "local_db.json");
+const LOCAL_DB_FILE = path.join(
+  DATA_DIR,
+  isTestEnv ? `local_db_${process.env.VITEST_POOL_ID ?? process.pid}.json` : "local_db.json"
+);
 
 type LocalStore = {
   nextDatasetId: number;
@@ -65,8 +69,56 @@ function loadLocalStore(): LocalStore {
 
 const localStore = loadLocalStore();
 
+function pruneArchivedDatasetsFromLocalStore() {
+  const archivedIds = new Set<number>(
+    (localStore.datasets ?? [])
+      .filter((d: any) => d.status !== "confirmed")
+      .map((d: any) => d.id)
+  );
+  for (const mapKey of ["datasetRows", "datasetCustomers", "actions", "alerts", "models", "modelPredictions"] as const) {
+    const bucket = localStore[mapKey] as Record<string, unknown> | undefined;
+    if (!bucket || typeof bucket !== "object") continue;
+    for (const idStr of Object.keys(bucket)) {
+      if (archivedIds.has(Number(idStr))) {
+        delete bucket[idStr];
+      }
+    }
+  }
+  if (localStore.actionQueues && typeof localStore.actionQueues === "object") {
+    const queues = localStore.actionQueues as Record<string, unknown>;
+    const validActionIds = new Set<string>();
+    const archivedActionIds = new Set<string>();
+    for (const [dsIdStr, list] of Object.entries(localStore.actions ?? {})) {
+      if (Array.isArray(list)) {
+        for (const act of list as any[]) {
+          if (!act?.id) continue;
+          if (archivedIds.has(Number(dsIdStr))) archivedActionIds.add(act.id);
+          else validActionIds.add(act.id);
+        }
+      }
+    }
+    for (const actionId of Object.keys(queues)) {
+      if (archivedActionIds.has(actionId)) {
+        delete queues[actionId];
+      }
+    }
+  }
+  if (Array.isArray(localStore.datasets) && localStore.datasets.length > 20) {
+    const archived = localStore.datasets.filter((d: any) => d.status !== "confirmed").slice(-10);
+    const active = localStore.datasets.filter((d: any) => d.status === "confirmed");
+    localStore.datasets = [...archived, ...active];
+  }
+  // Keep legacy global customerProfiles bounded so stale uploads never bloat JSON store
+  if (Array.isArray(localStore.customerProfiles) && localStore.customerProfiles.length > 2000) {
+    localStore.customerProfiles = localStore.customerProfiles.slice(-2000);
+  }
+}
+
+pruneArchivedDatasetsFromLocalStore();
+
 function saveLocalStore() {
   try {
+    pruneArchivedDatasetsFromLocalStore();
     if (!fs.existsSync(DATA_DIR)) {
       fs.mkdirSync(DATA_DIR, { recursive: true });
     }
@@ -349,6 +401,22 @@ export async function getActiveDataset(ownerOpenId?: string) {
     ? and(eq(datasets.ownerOpenId, ownerOpenId), eq(datasets.status, "confirmed"))
     : eq(datasets.status, "confirmed");
   const result = await db.select().from(datasets).where(condition).orderBy(desc(datasets.activeAt)).limit(1);
+  return result[0];
+}
+
+export async function getDatasetById(datasetId: number): Promise<Dataset | undefined> {
+  const db = await getDb();
+  if (!db) {
+    const found = localStore.datasets.find(d => d.id === datasetId);
+    if (!found) return undefined;
+    return {
+      ...found,
+      activeAt: found.activeAt ? new Date(found.activeAt) : null,
+      createdAt: new Date(found.createdAt),
+      updatedAt: new Date(found.updatedAt),
+    };
+  }
+  const result = await db.select().from(datasets).where(eq(datasets.id, datasetId)).limit(1);
   return result[0];
 }
 
@@ -1172,6 +1240,16 @@ export async function saveAlerts(datasetId: number, alerts: OperationalAlert[]):
 
 export async function listAlerts(datasetId: number): Promise<OperationalAlert[]> {
   return localStore.alerts?.[datasetId] ?? [];
+}
+
+export async function getDatasetIdForAlert(alertId: string): Promise<number | undefined> {
+  localStore.alerts ||= {};
+  for (const [datasetIdStr, list] of Object.entries(localStore.alerts)) {
+    if (list.some(a => a.alertId === alertId)) {
+      return Number(datasetIdStr);
+    }
+  }
+  return undefined;
 }
 
 export async function updateAlertStatus(alertId: string, status: AlertStatus): Promise<OperationalAlert> {

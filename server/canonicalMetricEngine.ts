@@ -144,9 +144,11 @@ export function computeCanonicalMetrics({
   const hasCustomerId = Boolean(mapping.customerId);
 
   // Financial Semantics & Metrics
-  // 1. Monthly Recurring Revenue (MRR)
-  const mrrCol = mapping.monthlyCharges ?? mapping.revenue;
-  const hasMrr = Boolean(mrrCol) && (readiness?.revenue?.status === "ready" || customers.some(c => (c as any).monthlyCharges !== undefined || c.revenue !== null));
+  // 1. Monthly Recurring Revenue (MRR) — strictly computed only from recurring monthly billing fields
+  const mrrCol = mapping.monthlyCharges ?? (
+    mapping.revenue && /\b(mrr|monthly|recurring)\b/i.test(mapping.revenue) ? mapping.revenue : undefined
+  );
+  const hasMrr = Boolean(mrrCol) && (readiness?.revenue?.status === "ready" || customers.some(c => (c as any).monthlyCharges !== undefined));
   let mrrVal: number | null = null;
   if (mrrCol && rows && rows.length > 0) {
     let sum = 0;
@@ -165,7 +167,7 @@ export function computeCanonicalMetrics({
   }
   if (mrrVal === null && totalCustomers > 0 && hasMrr) {
     mrrVal = customers.reduce((sum, c) => {
-      const n = Number((c as any).monthlyCharges ?? c.revenue ?? 0);
+      const n = Number((c as any).monthlyCharges ?? 0);
       return sum + (Number.isFinite(n) ? n : 0);
     }, 0);
   }
@@ -176,7 +178,7 @@ export function computeCanonicalMetrics({
   // 3. Average MRR per Customer
   const avgMrrVal = (mrrVal !== null && totalCustomers > 0) ? mrrVal / totalCustomers : null;
 
-  const totalChargesCol = mapping.totalCharges ?? (mapping.monthlyCharges ? mapping.revenue : undefined);
+  const totalChargesCol = mapping.totalCharges ?? (mapping.revenue && mapping.revenue !== mrrCol ? mapping.revenue : undefined);
   let totalChargesVal: number | null = null;
   const isRevenueAvailable = readiness?.revenue?.status !== "unavailable" && (
     readiness?.revenue?.status === "ready" ||

@@ -86,8 +86,8 @@ export const SAMPLE_DATASETS: Record<"telco" | "retail" | "bank", SampleDatasetM
       customerId: "Customer ID",
       orderId: "Invoice",
       date: "InvoiceDate",
-      revenue: "Price",
-      totalCharges: "Price",
+      revenue: "LineTotal",
+      totalCharges: "LineTotal",
       segment: "Country",
       primarySignal: "Description",
       activity: "Quantity",
@@ -133,6 +133,34 @@ function ensureCacheDir() {
   if (!fs.existsSync(CACHE_DIR)) {
     fs.mkdirSync(CACHE_DIR, { recursive: true });
   }
+}
+
+const MAX_EXTRACTED_SAMPLE_BYTES = 150_000_000;
+
+async function extractZipBufferSafely(zipEntry: JSZip.JSZipObject, label: string): Promise<Buffer> {
+  const buf = await zipEntry.async("nodebuffer");
+  if (buf.length > MAX_EXTRACTED_SAMPLE_BYTES) {
+    throw new Error(`Sample archive entry '${label}' exceeded the maximum safe size limit.`);
+  }
+  return buf;
+}
+
+function enrichRetailCsvWithLineTotal(csvBuffer: Buffer): Buffer {
+  const wb = XLSX.read(csvBuffer, { type: "buffer", raw: true, cellFormula: false, cellHTML: false, sheetRows: 50_005 });
+  const sheetName = wb.SheetNames[0];
+  if (!sheetName) return csvBuffer;
+  const rows = XLSX.utils.sheet_to_json<Record<string, unknown>>(wb.Sheets[sheetName], { defval: "" });
+  if (!rows.length || "LineTotal" in rows[0]) return csvBuffer;
+  const enriched = rows.map(row => {
+    const qty = Number(row.Quantity ?? 0);
+    const price = Number(row.Price ?? 0);
+    const lineTotal = Number.isFinite(qty) && Number.isFinite(price)
+      ? Math.round(qty * price * 100) / 100
+      : 0;
+    return { ...row, LineTotal: lineTotal.toFixed(2) };
+  });
+  const outSheet = XLSX.utils.json_to_sheet(enriched);
+  return Buffer.from(XLSX.utils.sheet_to_csv(outSheet), "utf-8");
 }
 
 /**
@@ -183,14 +211,15 @@ export async function getSampleDatasetBuffer(sampleId: "telco" | "retail" | "ban
     if (!innerZipFile) {
       throw new Error("Could not find bank-additional.zip inside bank marketing archive.");
     }
-    const innerZipBuf = await innerZipFile.async("nodebuffer");
+    const innerZipBuf = await extractZipBufferSafely(innerZipFile, "bank-additional.zip");
     const innerZip = await JSZip.loadAsync(innerZipBuf);
     const csvFile = innerZip.file("bank-additional/bank-additional-full.csv");
     if (!csvFile) {
       throw new Error("Could not find bank-additional-full.csv inside bank-additional.zip.");
     }
 
-    const csvText = await csvFile.async("string");
+    const csvBuf = await extractZipBufferSafely(csvFile, "bank-additional-full.csv");
+    const csvText = csvBuf.toString("utf-8");
     // Prepend client_id column to guarantee exact entity identifier
     const lines = csvText.split(/\r?\n/).filter(l => l.trim().length > 0);
     const header = lines[0];
@@ -213,9 +242,15 @@ export async function getSampleDatasetBuffer(sampleId: "telco" | "retail" | "ban
   if (sampleId === "retail") {
     const cachedFile = path.join(CACHE_DIR, "online_retail_II.csv");
     if (fs.existsSync(cachedFile)) {
+      const existingBuf = fs.readFileSync(cachedFile);
+      const firstLine = existingBuf.subarray(0, 512).toString("utf-8").split(/\r?\n/)[0] ?? "";
+      const readyBuf = firstLine.includes("LineTotal") ? existingBuf : enrichRetailCsvWithLineTotal(existingBuf);
+      if (readyBuf !== existingBuf) {
+        fs.writeFileSync(cachedFile, readyBuf);
+      }
       return {
         fileName: "online_retail_II.csv",
-        buffer: fs.readFileSync(cachedFile),
+        buffer: readyBuf,
         mapping: meta.suggestedMapping,
       };
     }
@@ -229,12 +264,12 @@ export async function getSampleDatasetBuffer(sampleId: "telco" | "retail" | "ban
       if (!excelFile) {
         throw new Error("Could not find online_retail_II.xlsx in UCI Online Retail II archive.");
       }
-      const excelBuf = await excelFile.async("nodebuffer");
+      const excelBuf = await extractZipBufferSafely(excelFile, excelFile.name);
       // Read Year 2009-2010 sheet
-      const workbook = XLSX.read(excelBuf, { type: "buffer", sheetRows: 50000 });
+      const workbook = XLSX.read(excelBuf, { type: "buffer", cellFormula: false, cellHTML: false, sheetRows: 50000 });
       const sheetName = workbook.SheetNames[0] || "Year 2009-2010";
       const csvData = XLSX.utils.sheet_to_csv(workbook.Sheets[sheetName]);
-      const csvBuf = Buffer.from(csvData, "utf-8");
+      const csvBuf = enrichRetailCsvWithLineTotal(Buffer.from(csvData, "utf-8"));
       fs.writeFileSync(cachedFile, csvBuf);
       return {
         fileName: "online_retail_II.csv",

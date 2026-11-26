@@ -95,8 +95,35 @@ const aliases: Record<DatasetField, string[]> = {
   activity: ["activity", "event", "event name", "eventname", "event_type", "action", "login", "engagement", "usage"],
 };
 
+const MONETARY_FIELDS = new Set<DatasetField>(["revenue", "monthlyCharges", "totalCharges"]);
+const NON_MONETARY_INDICATORS = new Set([
+  "idx", "index", "cpi", "euribor", "euribor3m", "rate", "ratio", "pct",
+  "percent", "percentage", "variance", "var", "conf", "employed",
+  "count", "qty", "quantity", "days", "age", "duration", "score", "flag", "code", "id",
+]);
+const BLOCKED_KEYS = new Set(["__proto__", "constructor", "prototype"]);
+
 function normalizeHeader(value: string) {
-  return value.trim().toLowerCase().replace(/[_-]+/g, " ").replace(/\s+/g, " ");
+  return value.trim().toLowerCase().replace(/[._-]+/g, " ").replace(/\s+/g, " ");
+}
+
+function escapeRegExp(value: string) {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+function sanitizeRowObject(raw: unknown): DatasetRow {
+  const safe: DatasetRow = {};
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return safe;
+  for (const [key, val] of Object.entries(raw as Record<string, unknown>)) {
+    if (BLOCKED_KEYS.has(key)) continue;
+    Object.defineProperty(safe, key, {
+      value: val,
+      enumerable: true,
+      writable: true,
+      configurable: true,
+    });
+  }
+  return safe;
 }
 
 function textValue(value: unknown) {
@@ -127,12 +154,28 @@ function parseBoolean(value: unknown) {
 
 function semanticMatch(header: string) {
   const normalized = normalizeHeader(header);
-  const exact = (Object.entries(aliases) as Array<[DatasetField, string[]]>).find(([, values]) => values.includes(normalized));
+  const tokens = normalized.split(" ").filter(Boolean);
+  const hasNonMonetaryIndicator =
+    tokens.some(token => NON_MONETARY_INDICATORS.has(token)) ||
+    /\b(?:idx|index|euribor|cpi)\b/i.test(normalized);
+
+  const exact = (Object.entries(aliases) as Array<[DatasetField, string[]]>).find(([field, values]) => {
+    if (hasNonMonetaryIndicator && MONETARY_FIELDS.has(field)) return false;
+    return values.includes(normalized);
+  });
   if (exact) return { field: exact[0], confidence: "high" as const };
-  const partial = (Object.entries(aliases) as Array<[DatasetField, string[]]>).find(([, values]) => values.some(value => {
-    if (value.length <= 2) return normalized === value;
-    return normalized.includes(value) || value.includes(normalized);
-  }));
+
+  const partial = (Object.entries(aliases) as Array<[DatasetField, string[]]>).find(([field, values]) => {
+    if (hasNonMonetaryIndicator && MONETARY_FIELDS.has(field)) return false;
+    return values.some(value => {
+      if (value.includes(" ")) {
+        return new RegExp(`(?:^| )${escapeRegExp(value)}(?:$| )`).test(normalized);
+      }
+      if (value.length <= 2) return normalized === value;
+      if (tokens.includes(value)) return true;
+      return value.length >= 5 && (normalized.startsWith(value) || normalized.endsWith(value));
+    });
+  });
   return partial ? { field: partial[0], confidence: "medium" as const } : null;
 }
 
@@ -148,16 +191,25 @@ export function parseDatasetSpreadsheet(fileName: string, buffer: Buffer) {
     try {
       const text = buffer.toString("utf-8").replace(/^\uFEFF/, "");
       const parsed = JSON.parse(text);
-      rows = Array.isArray(parsed) ? parsed : Array.isArray(parsed?.data) ? parsed.data : Array.isArray(parsed?.rows) ? parsed.rows : [parsed];
+      const rawRows = Array.isArray(parsed) ? parsed : Array.isArray(parsed?.data) ? parsed.data : Array.isArray(parsed?.rows) ? parsed.rows : [parsed];
+      rows = rawRows.map(sanitizeRowObject);
     } catch (e: any) {
       throw new Error(`Invalid JSON dataset format: ${e.message}`);
     }
   } else {
     try {
-      const workbook = XLSX.read(buffer, { type: "buffer", raw: true });
+      const workbook = XLSX.read(buffer, {
+        type: "buffer",
+        raw: true,
+        cellFormula: false,
+        cellHTML: false,
+        cellNF: false,
+        sheetRows: 100_005,
+      });
       const firstSheet = workbook.SheetNames[0];
       if (!firstSheet) throw new Error("The uploaded spreadsheet does not contain a worksheet.");
-      rows = XLSX.utils.sheet_to_json<DatasetRow>(workbook.Sheets[firstSheet], { defval: "" });
+      const rawRows = XLSX.utils.sheet_to_json<DatasetRow>(workbook.Sheets[firstSheet], { defval: "" });
+      rows = rawRows.map(sanitizeRowObject);
     } catch (e: any) {
       throw new Error(`Failed to parse spreadsheet: ${e.message || "Invalid file format"}`);
     }
@@ -337,13 +389,23 @@ export function assessReadiness(rows: DatasetRow[], mapping: DatasetMapping, qua
 export function deriveCustomers(rows: DatasetRow[], mapping: DatasetMapping) {
   if (!mapping.customerId) throw new Error("Map a Customer ID before confirming the dataset.");
   const grouped = new Map<string, { profile: DerivedCustomer; orderIds: Set<string>; riskValues: number[] }>();
-  rows.forEach((row, index) => {
-    let externalId = textValue(mappedValue(row, mapping, "customerId"));
-    if (!externalId) {
-      externalId = `cust_${index + 1}`;
-    }
+  rows.forEach(row => {
+    const rawExternalId = textValue(mappedValue(row, mapping, "customerId"));
+    const externalId = rawExternalId || "UNIDENTIFIED";
     const date = parseDate(mappedValue(row, mapping, "date"));
-    const revenue = parseNumber(mappedValue(row, mapping, "revenue") ?? mappedValue(row, mapping, "totalCharges") ?? mappedValue(row, mapping, "monthlyCharges"));
+    let revenue = parseNumber(mappedValue(row, mapping, "revenue") ?? mappedValue(row, mapping, "totalCharges") ?? mappedValue(row, mapping, "monthlyCharges"));
+    if (
+      revenue !== null &&
+      mapping.revenue &&
+      /^(unit )?price$/i.test(normalizeHeader(mapping.revenue)) &&
+      (!mapping.totalCharges || mapping.totalCharges === mapping.revenue)
+    ) {
+      const qtyCol = Object.keys(row).find(k => /^(quantity|qty|units?)$/i.test(normalizeHeader(k)));
+      const qty = qtyCol ? parseNumber(row[qtyCol]) : null;
+      if (qty !== null) {
+        revenue = Math.round(revenue * qty * 100) / 100;
+      }
+    }
     const riskScore = parseNumber(mappedValue(row, mapping, "riskScore"));
     const current = grouped.get(externalId) ?? {
       profile: {

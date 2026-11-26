@@ -1,4 +1,5 @@
 import { COOKIE_NAME } from "@shared/const";
+import path from "path";
 import zlib from "zlib";
 import { z } from "zod";
 import { parseCustomerSpreadsheet } from "./customerImport";
@@ -9,9 +10,8 @@ import {
   createConfirmedDataset, 
   getActiveDataset, 
   getActiveDatasetSnapshot, 
-  getCustomerProfile, 
-  listAllCustomerProfiles, 
-  listCustomerProfiles, 
+  getDatasetById,
+  getDatasetIdForAlert,
   upsertCustomerProfiles,
   listActions,
   getActionById,
@@ -46,6 +46,42 @@ import { systemRouter } from "./_core/systemRouter";
 import { protectedProcedure, publicProcedure, router } from "./_core/trpc";
 import { storagePut } from "./storage";
 
+const MAX_UPLOAD_BYTES = 100_000_000;
+
+function sanitizeFileName(rawName: string): string {
+  return path.basename(rawName).replace(/[^a-zA-Z0-9._-]/g, "_");
+}
+
+function decodeUploadedPayload(payloadBase64: string, encoding: "base64" | "gzip-base64"): Buffer {
+  const rawBuf = Buffer.from(payloadBase64, "base64");
+  const buffer = encoding === "gzip-base64"
+    ? zlib.gunzipSync(rawBuf, { maxOutputLength: MAX_UPLOAD_BYTES })
+    : rawBuf;
+  if (buffer.length === 0 || buffer.length > MAX_UPLOAD_BYTES) {
+    throw new Error("Choose a non-empty dataset file up to 100 MB.");
+  }
+  return buffer;
+}
+
+async function assertOwnedAction(actionId: string, ownerOpenId: string): Promise<ActionEntity> {
+  const action = await getActionById(actionId);
+  if (!action) throw new Error(`Action with ID '${actionId}' was not found.`);
+  const dataset = await getDatasetById(action.datasetId);
+  if (!dataset || dataset.ownerOpenId !== ownerOpenId) {
+    throw new Error("Forbidden: You do not have access to this action.");
+  }
+  return action;
+}
+
+async function assertOwnedAlert(alertId: string, ownerOpenId: string): Promise<void> {
+  const datasetId = await getDatasetIdForAlert(alertId);
+  if (!datasetId) throw new Error(`Alert with ID '${alertId}' not found.`);
+  const dataset = await getDatasetById(datasetId);
+  if (!dataset || dataset.ownerOpenId !== ownerOpenId) {
+    throw new Error("Forbidden: You do not have access to this alert.");
+  }
+}
+
 export const appRouter = router({
     // if you need to use socket.io, read and register route in server/_core/index.ts, all api should start with '/api/' so that the gateway can route correctly
   system: systemRouter,
@@ -72,10 +108,9 @@ export const appRouter = router({
       payloadBase64: z.string().min(1).max(150_000_000),
       payloadEncoding: z.enum(["base64", "gzip-base64"]).default("base64"),
     })).mutation(({ input }) => {
-      const rawBuf = Buffer.from(input.payloadBase64, "base64");
-      const buffer = input.payloadEncoding === "gzip-base64" ? zlib.gunzipSync(rawBuf) : rawBuf;
-      if (buffer.length === 0 || buffer.length > 100_000_000) throw new Error("Choose a non-empty dataset file up to 100 MB.");
-      const rows = parseDatasetSpreadsheet(input.fileName, buffer);
+      const safeName = sanitizeFileName(input.fileName);
+      const buffer = decodeUploadedPayload(input.payloadBase64, input.payloadEncoding);
+      const rows = parseDatasetSpreadsheet(safeName, buffer);
       const profile = profileDataset(rows);
       const quality = assessQuality(rows, profile.suggestedMapping);
       const readiness = assessReadiness(rows, profile.suggestedMapping, quality);
@@ -88,10 +123,9 @@ export const appRouter = router({
       payloadEncoding: z.enum(["base64", "gzip-base64"]).default("base64"),
       mapping: z.record(z.string(), z.string().min(1).max(160)),
     })).mutation(async ({ input, ctx }) => {
-      const rawBuf = Buffer.from(input.payloadBase64, "base64");
-      const buffer = input.payloadEncoding === "gzip-base64" ? zlib.gunzipSync(rawBuf) : rawBuf;
-      if (buffer.length === 0 || buffer.length > 100_000_000) throw new Error("Choose a non-empty dataset file up to 100 MB.");
-      const rows = parseDatasetSpreadsheet(input.fileName, buffer);
+      const safeName = sanitizeFileName(input.fileName);
+      const buffer = decodeUploadedPayload(input.payloadBase64, input.payloadEncoding);
+      const rows = parseDatasetSpreadsheet(safeName, buffer);
       const profile = profileDataset(rows);
       const mapping = input.mapping as DatasetMapping;
       const availableColumns = new Set(profile.columns.map(column => column.name));
@@ -101,10 +135,10 @@ export const appRouter = router({
       if (quality.requiredMappingIssues.length) throw new Error(quality.requiredMappingIssues.join(" "));
       const readiness = assessReadiness(rows, mapping, quality);
       const customers = deriveCustomers(rows, mapping);
-      const stored = await storagePut(`customer-datasets/${ctx.user.openId}/${input.fileName}`, buffer, input.contentType);
+      const stored = await storagePut(`customer-datasets/${ctx.user.openId}/${safeName}`, buffer, input.contentType);
       const datasetId = await createConfirmedDataset({
         ownerOpenId: ctx.user.openId,
-        name: input.fileName,
+        name: safeName,
         fileKey: stored.key,
         fileUrl: stored.url,
         fileType: input.contentType,
@@ -182,9 +216,13 @@ export const appRouter = router({
 
       if (input.sampleId === "bank") {
         delete confirmedMapping.churned;
+        delete confirmedMapping.revenue;
+        delete confirmedMapping.totalCharges;
+        delete confirmedMapping.monthlyCharges;
       }
       if (input.sampleId === "retail") {
         delete confirmedMapping.churned;
+        delete confirmedMapping.monthlyCharges;
       }
 
       const quality = assessQuality(rows, confirmedMapping);
@@ -334,25 +372,48 @@ export const appRouter = router({
       const view = buildActiveDatasetView({ dataset, customers, rows });
       return { dataset: view.dataset, analytics: view.analytics };
     }),
-    customerDirectory: protectedProcedure.input(z.object({ limit: z.number().int().min(1).max(10_000).default(100) })).query(async ({ input }) => {
-      const records = await listCustomerProfiles(input.limit);
-      return records.map(record => ({ ...record, riskScore: Number(record.riskScore), customerLifetimeValue: record.customerLifetimeValue === null ? null : Number(record.customerLifetimeValue) }));
+    customerDirectory: protectedProcedure.input(z.object({ limit: z.number().int().min(1).max(10_000).default(100) })).query(async ({ input, ctx }) => {
+      const { dataset, customers } = await getActiveDatasetSnapshot(ctx.user.openId);
+      if (!dataset) return [];
+      return customers.slice(0, input.limit).map(record => ({
+        ...record,
+        riskScore: record.riskScore === null ? 0 : Number(record.riskScore),
+        customerLifetimeValue: record.revenue === null ? null : Number(record.revenue),
+      }));
     }),
-    customerByExternalId: protectedProcedure.input(z.object({ externalId: z.string().min(1).max(128) })).query(async ({ input }) => getCustomerProfile(input.externalId)),
-    importedAnalytics: protectedProcedure.query(async () => {
-      const profiles = await listAllCustomerProfiles();
-      return buildImportedCustomerAnalytics(profiles);
+    customerByExternalId: protectedProcedure.input(z.object({ externalId: z.string().min(1).max(128) })).query(async ({ input, ctx }) => {
+      const { dataset, customers } = await getActiveDatasetSnapshot(ctx.user.openId);
+      if (!dataset) return undefined;
+      return customers.find(c => c.externalId === input.externalId);
+    }),
+    importedAnalytics: protectedProcedure.query(async ({ ctx }) => {
+      const { dataset, customers } = await getActiveDatasetSnapshot(ctx.user.openId);
+      if (!dataset) return buildImportedCustomerAnalytics([]);
+      const mapped = customers.map((record, index) => ({
+        id: index + 1,
+        externalId: record.externalId,
+        name: record.name || record.externalId,
+        email: record.email,
+        segment: record.segment || "General",
+        lifecycleStage: record.lifecycleStage,
+        riskScore: record.riskScore === null ? "50.00" : String(record.riskScore),
+        customerLifetimeValue: record.revenue === null ? null : String(record.revenue),
+        primarySignal: record.primarySignal,
+        sourceUpdatedAt: record.lastObservedAt ?? new Date(),
+        createdAt: record.firstObservedAt ?? new Date(),
+      }));
+      return buildImportedCustomerAnalytics(mapped as any);
     }),
     importSpreadsheet: protectedProcedure.input(z.object({
       fileName: z.string().min(3).max(255).regex(/\.(csv|xlsx|xls|tsv|txt|json)$/i, "Supported formats: .csv, .xlsx, .xls, .tsv, .txt, .json"),
       contentType: z.string().default("application/octet-stream"),
       payloadBase64: z.string().min(1).max(150_000_000),
     })).mutation(async ({ input, ctx }) => {
-      const buffer = Buffer.from(input.payloadBase64, "base64");
-      if (buffer.length === 0 || buffer.length > 100_000_000) throw new Error("Choose a non-empty dataset file up to 100 MB.");
-      const profiles = parseCustomerSpreadsheet(input.fileName, buffer);
+      const safeName = sanitizeFileName(input.fileName);
+      const buffer = decodeUploadedPayload(input.payloadBase64, "base64");
+      const profiles = parseCustomerSpreadsheet(safeName, buffer);
       await upsertCustomerProfiles(profiles.map(profile => ({ ...profile, sourceUpdatedAt: new Date() })));
-      const stored = await storagePut(`customer-imports/${ctx.user.openId}/${input.fileName}`, buffer, input.contentType);
+      const stored = await storagePut(`customer-imports/${ctx.user.openId}/${safeName}`, buffer, input.contentType);
       return { imported: profiles.length, fileUrl: stored.url, preview: profiles.slice(0, 5) };
     }),
     ask: protectedProcedure.input(z.object({
@@ -483,10 +544,8 @@ export const appRouter = router({
     }),
     get: protectedProcedure.input(z.object({
       actionId: z.string().min(1),
-    })).query(async ({ input }) => {
-      const action = await getActionById(input.actionId);
-      if (!action) throw new Error(`Action with ID '${input.actionId}' was not found.`);
-      return action;
+    })).query(async ({ input, ctx }) => {
+      return assertOwnedAction(input.actionId, ctx.user.openId);
     }),
     stageFromFinding: protectedProcedure.input(z.object({
       findingId: z.string().optional(),
@@ -621,6 +680,7 @@ export const appRouter = router({
         conclusion: z.string().optional(),
       }).optional(),
     })).mutation(async ({ input, ctx }) => {
+      await assertOwnedAction(input.actionId, ctx.user.openId);
       return updateActionState(input.actionId, input.nextState as ActionLifecycleState, input.results, ctx.user.name || ctx.user.openId);
     }),
     updateDetails: protectedProcedure.input(z.object({
@@ -642,6 +702,7 @@ export const appRouter = router({
         }).optional(),
       }),
     })).mutation(async ({ input, ctx }) => {
+      await assertOwnedAction(input.actionId, ctx.user.openId);
       return updateActionDetails(input.actionId, input.updates, ctx.user.name || ctx.user.openId);
     }),
     getQueue: protectedProcedure.input(z.object({
@@ -651,7 +712,8 @@ export const appRouter = router({
       search: z.string().optional(),
       statusFilter: z.string().optional(),
       treatmentFilter: z.string().optional(),
-    })).query(async ({ input }) => {
+    })).query(async ({ input, ctx }) => {
+      await assertOwnedAction(input.actionId, ctx.user.openId);
       return getActionQueue(input.actionId, input);
     }),
     updateQueueStatus: protectedProcedure.input(z.object({
@@ -659,6 +721,7 @@ export const appRouter = router({
       customerIds: z.array(z.string()),
       status: z.enum(["UNASSIGNED", "READY", "ASSIGNED", "CONTACTED", "INTERVENTION_DELIVERED", "OUTCOME_PENDING", "OUTCOME_RECORDED"]),
     })).mutation(async ({ input, ctx }) => {
+      await assertOwnedAction(input.actionId, ctx.user.openId);
       return updateQueueItemStatus(input.actionId, input.customerIds, input.status, ctx.user.name || ctx.user.openId);
     }),
     recordOutcomes: protectedProcedure.input(z.object({
@@ -668,21 +731,25 @@ export const appRouter = router({
         outcome: z.enum(["RETAINED", "CHURNED"]),
       })),
     })).mutation(async ({ input, ctx }) => {
+      await assertOwnedAction(input.actionId, ctx.user.openId);
       return recordQueueItemOutcomes(input.actionId, input.records, ctx.user.name || ctx.user.openId);
     }),
     generateExecutionPackage: protectedProcedure.input(z.object({
       actionId: z.string().min(1),
     })).mutation(async ({ input, ctx }) => {
+      await assertOwnedAction(input.actionId, ctx.user.openId);
       return generateExecutionPackage(input.actionId, ctx.user.name || ctx.user.openId);
     }),
     startExecution: protectedProcedure.input(z.object({
       actionId: z.string().min(1),
     })).mutation(async ({ input, ctx }) => {
+      await assertOwnedAction(input.actionId, ctx.user.openId);
       return startActionExecution(input.actionId, ctx.user.name || ctx.user.openId);
     }),
     completeExecution: protectedProcedure.input(z.object({
       actionId: z.string().min(1),
     })).mutation(async ({ input, ctx }) => {
+      await assertOwnedAction(input.actionId, ctx.user.openId);
       return completeActionExecution(input.actionId, ctx.user.name || ctx.user.openId);
     }),
     evaluateOutcomes: protectedProcedure.input(z.object({
@@ -691,6 +758,7 @@ export const appRouter = router({
       annualCustomerValue: z.number().nullable().optional(),
       manualLiftPp: z.number().optional(),
     })).mutation(async ({ input, ctx }) => {
+      await assertOwnedAction(input.actionId, ctx.user.openId);
       return evaluateActionResults(input.actionId, {
         ...input,
         user: ctx.user.name || ctx.user.openId,
@@ -698,7 +766,8 @@ export const appRouter = router({
     }),
     delete: protectedProcedure.input(z.object({
       actionId: z.string().min(1),
-    })).mutation(async ({ input }) => {
+    })).mutation(async ({ input, ctx }) => {
+      await assertOwnedAction(input.actionId, ctx.user.openId);
       return deleteAction(input.actionId);
     }),
   }),
@@ -777,7 +846,8 @@ export const appRouter = router({
     updateStatus: protectedProcedure.input(z.object({
       alertId: z.string().min(1),
       status: z.enum(["OPEN", "ACKNOWLEDGED", "INVESTIGATING", "ACTIONED", "RESOLVED", "SUPPRESSED"]),
-    })).mutation(async ({ input }) => {
+    })).mutation(async ({ input, ctx }) => {
+      await assertOwnedAlert(input.alertId, ctx.user.openId);
       return updateAlertStatus(input.alertId, input.status as AlertStatus);
     }),
     stageAction: protectedProcedure.input(z.object({
