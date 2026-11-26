@@ -6,6 +6,7 @@
 dist/
 build/
 *.dist
+api/_app.mjs
 
 # Environment variables
 .env
